@@ -1,32 +1,61 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * import {onCall} from "firebase-functions/v2/https";
- * import {onDocumentWritten} from "firebase-functions/v2/firestore";
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
+// In functions/src/index.ts
 
-import {setGlobalOptions} from "firebase-functions";
-import {onRequest} from "firebase-functions/https";
-import * as logger from "firebase-functions/logger";
+import {setGlobalOptions} from "firebase-functions/v2";
+import {onCall} from "firebase-functions/v2/https";
+import * as admin from "firebase-admin";
 
-// Start writing functions
-// https://firebase.google.com/docs/functions/typescript
+// Initialize the Firebase Admin SDK
+admin.initializeApp();
+const db = admin.firestore();
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
+// Set global options for the functions
 setGlobalOptions({ maxInstances: 10 });
 
-// export const helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+/**
+ * Cloud Function to add multiple bank entries in a single batch.
+ * This function uses the Admin SDK, which bypasses all security rules.
+ */
+export const bulkAddBanks = onCall(async (request) => {
+  // 1. Ensure the user is authenticated before proceeding.
+  if (!request.auth) {
+    throw new Error("Authentication required: The function must be called by an authenticated user.");
+  }
+
+  const banks = request.data.banks;
+  const createdBy = request.auth.uid; // Get the UID from the authenticated user
+
+  // 2. Validate the incoming data.
+  if (!Array.isArray(banks) || banks.length === 0) {
+    throw new Error("Invalid argument: The function must be called with a non-empty 'banks' array.");
+  }
+
+  // 3. Create a Firestore batch write.
+  const batch = db.batch();
+
+  banks.forEach((bank: any) => {
+    // Remove temporary validation fields from the client-side
+    const { validationStatus, validationErrors, ...bankData } = bank;
+    const docRef = db.collection("banks").doc(); // Auto-generate a new document ID
+
+    // Add the bank data to the batch, ensuring 'createdBy' is set correctly.
+    batch.set(docRef, {
+      ...bankData,
+      createdBy: createdBy,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  });
+
+  // 4. Commit the batch to the database.
+  try {
+    await batch.commit();
+    return {
+      status: "success",
+      message: `Successfully added ${banks.length} bank entries.`,
+    };
+  } catch (error) {
+    console.error("Error committing batch:", error);
+    throw new Error("An internal error occurred while adding the bank entries.");
+  }
+});
+
+// You can add your other functions (like bulkAddUsers) here as well.

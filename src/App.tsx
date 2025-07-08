@@ -6,11 +6,14 @@ import { useAuth } from './context/AuthContext';
 // Page and Component Imports
 import LoginPage from './pages/LoginPage';
 import MainPage from './pages/MainPage';
+import SettingsPage from './pages/SettingsPage';
 import BranchesContent from './components/BranchesContent';
 import CollectorsContent from './components/CollectorsContent';
 import BatchesContent from './components/BatchesContent';
 import StudentsContent from './components/StudentsContent';
-import TransactionsContent from './components/TransactionsContent'; // Import the new component
+import TransactionsContent from './components/TransactionsContent';
+import BanksContent from './components/BanksContent'; // ADD THIS LINE
+
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { user, authLoading } = useAuth();
@@ -52,8 +55,9 @@ const App: React.FC = () => {
                 <Route path="collectors" element={<CollectorsContent />} />
                 <Route path="batches" element={<BatchesContent />} />
                 <Route path="students" element={<StudentsContent />} />
-                {/* --- New Route for Transactions --- */}
                 <Route path="transactions" element={<TransactionsContent />} />
+                <Route path="banks" element={<BanksContent />} /> 
+                <Route path="settings" element={<SettingsPage />} /> 
             </Route>
             
             <Route path="*" element={<Navigate to="/" />} />

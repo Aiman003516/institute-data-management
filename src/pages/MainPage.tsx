@@ -1,12 +1,15 @@
 // src/pages/MainPage.tsx
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink as RouterNavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
 
+// --- Icons ---
 const NotificationIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>;
-const LogoutIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+const LogoutIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+const SettingsIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2.4l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2.4l.15.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
+const ChevronDownIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 
 const NavLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => {
     return (
@@ -28,6 +31,8 @@ const NavLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, chil
 const MainPage: React.FC = () => {
     const navigate = useNavigate();
     const { userProfile } = useAuth();
+    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const dropdownRef = useRef<HTMLDivElement>(null);
 
     const handleSignOut = async () => {
         try {
@@ -37,6 +42,20 @@ const MainPage: React.FC = () => {
             console.error("Failed to sign out:", error);
         }
     };
+
+    // Effect to close dropdown when clicking outside
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+                setIsDropdownOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+        };
+    }, []);
+
 
     return (
         <div className="flex flex-col min-h-screen bg-theme-light-secondary" dir="rtl">
@@ -53,21 +72,52 @@ const MainPage: React.FC = () => {
                                 <NavLink to="/collectors">المحصلين</NavLink>
                                 <NavLink to="/batches">الدفعات</NavLink>
                                 <NavLink to="/students">الطلاب</NavLink>
-                                {/* --- New Link for Transactions --- */}
                                 <NavLink to="/transactions">التحصيلات</NavLink>
+                                <NavLink to="/banks">البنوك</NavLink>
+                                {/* The "Settings" link is now in the dropdown */}
                             </nav>
                         </div>
                         <div className="flex items-center gap-4">
-                            <span className="text-gray-700">
-                                أهلاً بك، <span className="font-semibold">{userProfile?.nameAr || 'مستخدم'}</span>
-                            </span>
                             <button className="text-theme-accent-gray hover:text-delft-blue">
                                 <NotificationIcon />
                             </button>
-                            <button onClick={handleSignOut} className="flex items-center gap-2 text-red-500 hover:text-red-700 font-semibold">
-                                <LogoutIcon />
-                                <span className="hidden sm:inline">تسجيل الخروج</span>
-                            </button>
+                            
+                            {/* --- User Dropdown Menu --- */}
+                            <div className="relative" ref={dropdownRef}>
+                                <button
+                                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                                    className="flex items-center gap-1 cursor-pointer p-1 rounded-md hover:bg-gray-100"
+                                >
+                                    <span className="text-gray-700">
+                                        أهلاً بك، <span className="font-semibold">{userProfile?.nameAr || 'مستخدم'}</span>
+                                    </span>
+                                    <ChevronDownIcon/>
+                                </button>
+                                
+                                {isDropdownOpen && (
+                                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-xl py-2 border z-50">
+                                        <Link
+                                            to="/settings"
+                                            onClick={() => setIsDropdownOpen(false)}
+                                            className="flex items-center gap-3 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                        >
+                                            <SettingsIcon/>
+                                            الإعدادات
+                                        </Link>
+                                        <hr className="my-1"/>
+                                        <button
+                                            onClick={() => {
+                                                handleSignOut();
+                                                setIsDropdownOpen(false);
+                                            }}
+                                            className="flex items-center gap-3 w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                                        >
+                                            <LogoutIcon/>
+                                            تسجيل الخروج
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

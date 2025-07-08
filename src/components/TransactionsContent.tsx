@@ -10,7 +10,7 @@ const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" heig
 // --- Interfaces ---
 interface Transaction {
     id: string;
-    sequence: string;
+    sequence: string; // This field is still part of the data model, but not directly displayed as a separate column.
     studentId: string;
     transactionDate: string;
     collectionMethod: string;
@@ -72,6 +72,7 @@ const TransactionsContent: React.FC = () => {
     // --- CRUD Handlers ---
     const openAddNewModal = () => {
         setEditingTransaction(null);
+        // Retain sequence generation for consistency and database.
         setFormData({ ...initialFormData, sequence: `TR-${Date.now().toString().slice(-6)}` });
         setFormError(null);
         setIsFormOpen(true);
@@ -87,15 +88,31 @@ const TransactionsContent: React.FC = () => {
 
     const handleDeleteSelected = async () => {
         if (selectedIds.length === 0 || !window.confirm(`هل أنت متأكد من حذف ${selectedIds.length} تحصيل؟`)) return;
-        const batch = writeBatch(db);
-        selectedIds.forEach(id => batch.delete(doc(db, 'transactions', id)));
-        await batch.commit();
-        setSelectedIds([]);
+        setIsLoading(true);
+        try {
+            const batch = writeBatch(db);
+            selectedIds.forEach(id => batch.delete(doc(db, 'transactions', id)));
+            await batch.commit();
+            setSelectedIds([]);
+        } catch (error) {
+            console.error("Error deleting selected transactions:", error);
+            setFormError("فشل حذف التحصيلات المحددة.");
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleDeleteRow = async (id: string) => {
         if (window.confirm(`هل أنت متأكد من حذف هذا التحصيل؟`)) {
-            await deleteDoc(doc(db, 'transactions', id));
+            setIsLoading(true);
+            try {
+                await deleteDoc(doc(db, 'transactions', id));
+            } catch (error) {
+                console.error("Error deleting transaction:", error);
+                setFormError("فشل حذف التحصيل.");
+            } finally {
+                setIsLoading(false);
+            }
         }
     };
 
@@ -117,7 +134,10 @@ const TransactionsContent: React.FC = () => {
                 await addDoc(collection(db, 'transactions'), { ...dataToSave, createdBy: user.uid, createdAt: serverTimestamp() });
             }
             setIsFormOpen(false);
-        } catch (error) { setFormError("فشل الحفظ. تحقق من أذونات قاعدة البيانات."); }
+        } catch (error) {
+            console.error("Error saving transaction:", error);
+            setFormError("فشل الحفظ. تحقق من أذونات قاعدة البيانات.");
+        }
         finally { setIsLoading(false); }
     };
 
@@ -134,7 +154,7 @@ const TransactionsContent: React.FC = () => {
                     <div className="flex items-center gap-x-3">
                         <h2 className="text-lg font-semibold text-theme-dark-primary">جدول التحصيلات</h2>
                         {selectedIds.length > 0 && (
-                            <button onClick={handleDeleteSelected} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold">
+                            <button onClick={handleDeleteSelected} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
                             </button>
                         )}
@@ -147,7 +167,8 @@ const TransactionsContent: React.FC = () => {
                             <thead className="bg-gray-100">
                                 <tr>
                                     <th className="p-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
-                                    <th className="p-2 text-right">تسلسل</th>
+                                    <th className="p-2 text-center w-12">#</th> {/* Column for row numbering */}
+                                    <th className="p-2 text-right">كود التحصيل</th> {/* Changed from t.sequence to t.sequence to keep the actual sequence number from Firestore */}
                                     <th className="p-2 text-right">اسم الطالب</th>
                                     <th className="p-2 text-right">التاريخ</th>
                                     <th className="p-2 text-right">طريقة التحصيل</th>
@@ -160,12 +181,13 @@ const TransactionsContent: React.FC = () => {
                             </thead>
                             <tbody>
                                 {transactionsWithNames.length === 0 ? (
-                                    <tr><td colSpan={10} className="text-center py-8 text-gray-500">لم يتم إضافة أي تحصيلات بعد.</td></tr>
+                                    <tr><td colSpan={11} className="text-center py-8 text-gray-500">لم يتم إضافة أي تحصيلات بعد.</td></tr>
                                 ) : (
-                                    transactionsWithNames.map((t) => (
+                                    transactionsWithNames.map((t, index) => (
                                         <tr key={t.id} className={`border-b cursor-pointer ${selectedIds.includes(t.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} onClick={() => handleRowClick(t.id)} onDoubleClick={() => handleDoubleClickEdit(t)}>
                                             <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, t.id)}><input type="checkbox" checked={selectedIds.includes(t.id)} readOnly /></td>
-                                            <td className="p-2">{t.sequence}</td>
+                                            <td className="p-2 text-center font-medium text-gray-600">{index + 1}</td> {/* Displaying the index as a professional row number */}
+                                            <td className="p-2">{t.sequence}</td> {/* This is the actual sequence data */}
                                             <td className="p-2">{t.studentName}</td>
                                             <td className="p-2">{t.transactionDate}</td>
                                             <td className="p-2">{t.collectionMethod}</td>
