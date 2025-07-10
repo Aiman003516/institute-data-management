@@ -21,12 +21,12 @@ const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" heig
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 
 // --- Interfaces ---
-interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; }
+interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; newRemainingBalance?: number; } // Add newRemainingBalance
 interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; }
 interface CollectorInfo { id: string; collectorName: string; }
 interface BranchInfo { id: string; branchName: string; }
 
-const initialFormData: Omit<Transaction, 'id' | 'createdBy' | 'createdAt'> = {
+const initialFormData: Omit<Transaction, 'id' | 'createdBy' | 'createdAt' | 'newRemainingBalance'> = { //
     sequence: '', studentId: '', transactionDate: '', collectionMethod: 'Cash',
     collectorId: '', branchId: '', debit: 0, credit: 0,
 };
@@ -88,19 +88,30 @@ const TransactionsContent: React.FC = () => {
                 if (!studentDoc.exists()) {
                     throw new Error("Student document not found!");
                 }
+                // Get current balance of the student for calculation
+                const currentStudentBalance = Number(studentDoc.data()?.remainingBalance || 0);
 
                 if (editingTransaction) {
                     const transactionRef = doc(db, 'transactions', editingTransaction.id);
                     const originalCredit = editingTransaction.credit || 0;
                     const newCredit = dataToSave.credit;
+                    // Calculate the adjustment needed for an existing transaction's credit change
                     const balanceAdjustment = originalCredit - newCredit;
 
-                    transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) });
+                    transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) }); // Apply adjustment using increment
                     transaction.update(transactionRef, { ...dataToSave, lastModifiedAt: serverTimestamp() });
-                } else {
+                } else { // Logic for NEW transactions
                     const newTransactionRef = doc(collection(db, 'transactions'));
-                    transaction.update(studentRef, { remainingBalance: increment(-dataToSave.credit) });
-                    transaction.set(newTransactionRef, { ...dataToSave, createdBy: user.uid, createdAt: serverTimestamp() });
+                    // Calculate the new remaining balance on the frontend: current - credit
+                    const newRemainingBalance = currentStudentBalance - dataToSave.credit; 
+                    transaction.set(newTransactionRef, { 
+                        ...dataToSave, 
+                        createdBy: user.uid, 
+                        createdAt: serverTimestamp(),
+                        newRemainingBalance: newRemainingBalance // Store the calculated new balance in the transaction
+                    });
+                    // IMPORTANT: The student's balance is NOT updated directly here for new transactions.
+                    // The Cloud Function (onTransactionCreate) will handle setting the balance using `newRemainingBalance`.
                 }
             });
             setIsFormOpen(false);
@@ -130,6 +141,7 @@ const TransactionsContent: React.FC = () => {
                     const studentRef = doc(db, 'students', transactionData.studentId);
                     const creditToRestore = transactionData.credit || 0;
 
+                    // When deleting, restore the original credit amount to the student's balance
                     dbTransaction.update(studentRef, { remainingBalance: increment(creditToRestore) });
                     dbTransaction.delete(transactionRef);
                 });
