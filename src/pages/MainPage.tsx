@@ -30,7 +30,7 @@ const NavLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, chil
 
 const MainPage: React.FC = () => {
     const navigate = useNavigate();
-    const { userProfile } = useAuth();
+    const { userProfile, permissions } = useAuth();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -43,7 +43,6 @@ const MainPage: React.FC = () => {
         }
     };
 
-    // Effect to close dropdown when clicking outside
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -68,13 +67,12 @@ const MainPage: React.FC = () => {
                             </Link>
                             <nav className="hidden md:flex items-center gap-4">
                                 <NavLink to="/">الرئيسية</NavLink>
-                                <NavLink to="/branches">الفروع</NavLink>
-                                <NavLink to="/collectors">المحصلين</NavLink>
-                                <NavLink to="/batches">الدفعات</NavLink>
-                                <NavLink to="/students">الطلاب</NavLink>
-                                <NavLink to="/transactions">التحصيلات</NavLink>
-                                <NavLink to="/banks">البنوك</NavLink>
-                                {/* The "Settings" link is now in the dropdown */}
+                                {permissions?.branches?.view && <NavLink to="/branches">الفروع</NavLink>}
+                                {permissions?.collectors?.view && <NavLink to="/collectors">المحصلين</NavLink>}
+                                {permissions?.batches?.view && <NavLink to="/batches">الدفعات</NavLink>}
+                                {permissions?.students?.view && <NavLink to="/students">الطلاب</NavLink>}
+                                {permissions?.transactions?.view && <NavLink to="/transactions">التحصيلات</NavLink>}
+                                {permissions?.banks?.view && <NavLink to="/banks">البنوك</NavLink>}
                             </nav>
                         </div>
                         <div className="flex items-center gap-4">
@@ -82,20 +80,19 @@ const MainPage: React.FC = () => {
                                 <NotificationIcon />
                             </button>
                             
-                            {/* --- User Dropdown Menu --- */}
                             <div className="relative" ref={dropdownRef}>
                                 <button
                                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                                     className="flex items-center gap-1 cursor-pointer p-1 rounded-md hover:bg-gray-100"
                                 >
                                     <span className="text-gray-700">
-                                        أهلاً بك، <span className="font-semibold">{userProfile?.nameAr || 'مستخدم'}</span>
+                                        أهلاً بك، <span className="font-semibold">{userProfile?.collectorName || 'مستخدم'}</span>
                                     </span>
                                     <ChevronDownIcon/>
                                 </button>
                                 
                                 {isDropdownOpen && (
-                                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-xl py-2 border z-50">
+                                    <div className="absolute left-0 mt-2 w-56 bg-white rounded-lg shadow-xl py-2 border z-50">
                                         <Link
                                             to="/settings"
                                             onClick={() => setIsDropdownOpen(false)}

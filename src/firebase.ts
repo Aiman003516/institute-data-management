@@ -1,22 +1,14 @@
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
 // import { getAnalytics } from "firebase/analytics";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
-import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+
 // src/firebase.ts
+import { initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
+import { getFunctions } from "firebase/functions";
 
-
-// TODO: Replace the following with your app's Firebase project configuration
-// This object should be copied from your Firebase project settings.
-
-
-// Initialize Firebase
-
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyBuaPS85FjkkghosLl-4WggiFg-ggNuerM",
   authDomain: "institute-management-sys-58b63.firebaseapp.com",
@@ -27,23 +19,14 @@ const firebaseConfig = {
   measurementId: "G-BK7MBP0ENJ"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
-// const analytics = getAnalytics(app);
+
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const storage = getStorage(app);
+export const functions = getFunctions(app);
 
 
 // Initialize Firebase
 
-// Initialize Cloud Firestore and get a reference to the service
-const db = getFirestore(app);
 
-// Initialize Firebase Authentication and get a reference to the service
-const auth = getAuth(app);
-
-export { db, auth };
-
-
-// src/firebase.ts
-
-
-// Initialize Firebase

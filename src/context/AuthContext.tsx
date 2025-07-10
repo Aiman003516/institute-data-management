@@ -4,14 +4,33 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 
-interface UserProfile {
-    nameAr: string;
+export interface UserProfile {
+    collectorName: string; // <-- FIXED: Changed from nameAr to collectorName
+    role: 'Admin' | 'Collector' | 'Viewer' | string;
+}
+
+export interface ModulePermissions {
+    view: boolean;
+    add: boolean;
+    edit: boolean;
+    delete: boolean;
+    [key: string]: boolean;
+}
+
+export interface AppPermissions {
+    branches: ModulePermissions;
+    collectors: ModulePermissions;
+    batches: ModulePermissions;
+    students: ModulePermissions;
+    transactions: ModulePermissions;
+    banks: ModulePermissions;
 }
 
 interface AuthContextType {
     user: User | null;
     userProfile: UserProfile | null;
-    authLoading: boolean; // This is the important state
+    permissions: AppPermissions | null;
+    authLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -19,34 +38,55 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
     const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+    const [permissions, setPermissions] = useState<AppPermissions | null>(null);
     const [authLoading, setAuthLoading] = useState(true);
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                setUser(user);
-                const userDocRef = doc(db, 'users', user.uid);
-                const userDocSnap = await getDoc(userDocRef);
+            try {
+                if (user) {
+                    setUser(user);
+                    const userDocRef = doc(db, 'collectors', user.uid);
+                    const userDocSnap = await getDoc(userDocRef);
 
-                if (userDocSnap.exists()) {
-                    const profile = userDocSnap.data() as UserProfile;
-                    setUserProfile(profile);
+                    if (userDocSnap.exists()) {
+                        const profile = userDocSnap.data() as UserProfile;
+                        setUserProfile(profile);
+
+                        if (profile.role) {
+                            const permDocRef = doc(db, 'permissions', profile.role);
+                            const permDocSnap = await getDoc(permDocRef);
+                            if (permDocSnap.exists()) {
+                                setPermissions(permDocSnap.data() as AppPermissions);
+                            } else {
+                                console.warn(`Permissions document for role '${profile.role}' not found.`);
+                                setPermissions(null);
+                            }
+                        }
+                    } else {
+                        console.warn("User profile not found in Firestore 'collectors' collection.");
+                        setUserProfile(null);
+                        setPermissions(null);
+                    }
                 } else {
-                    console.warn("User profile not yet found in Firestore.");
+                    setUser(null);
                     setUserProfile(null);
+                    setPermissions(null);
                 }
-            } else {
+            } catch (error: any) {
+                console.error("AuthContext Error: Failed to fetch user data due to permissions.", error);
                 setUser(null);
                 setUserProfile(null);
+                setPermissions(null);
+            } finally {
+                setAuthLoading(false);
             }
-            // This tells the app that the initial auth check is complete
-            setAuthLoading(false);
         });
 
         return () => unsubscribe();
     }, []);
 
-    const value = { user, userProfile, authLoading };
+    const value = { user, userProfile, permissions, authLoading };
 
     return (
         <AuthContext.Provider value={value}>

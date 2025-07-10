@@ -1,16 +1,17 @@
 // src/pages/LoginPage.tsx
 import React, { useState } from 'react';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useNavigate } from 'react-router-dom';
 
 const LoginPage: React.FC = () => {
     const [isLogin, setIsLogin] = useState(true);
-    const [nameAr, setNameAr] = useState(''); // State for the user's name
+    const [nameAr, setNameAr] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [invitationCode, setInvitationCode] = useState(''); // State for the invitation code
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
@@ -20,47 +21,69 @@ const LoginPage: React.FC = () => {
         setIsLoading(true);
         setError('');
 
-        try {
-            if (isLogin) {
+        if (isLogin) {
+            try {
                 await signInWithEmailAndPassword(auth, email, password);
                 navigate('/');
-            } else {
-                // --- Signup Logic ---
-                if (password !== confirmPassword) {
-                    setError("Passwords do not match.");
-                    setIsLoading(false);
-                    return;
-                }
-                if (!nameAr) {
-                    setError("Please enter your name.");
+            } catch (err: any) {
+                setError('Invalid credentials. Please check your email and password.');
+            } finally {
+                setIsLoading(false);
+            }
+        } else {
+            // --- Secure Signup Logic ---
+            if (password !== confirmPassword) {
+                setError("Passwords do not match.");
+                setIsLoading(false);
+                return;
+            }
+            if (!nameAr) {
+                setError("Please enter your name.");
+                setIsLoading(false);
+                return;
+            }
+
+            try {
+                // 1. Verify the invitation code first
+                const inviteRef = doc(db, 'invitations', 'initial-admin-invite');
+                const inviteSnap = await getDoc(inviteRef);
+
+                if (!inviteSnap.exists() || inviteSnap.data().code !== invitationCode) {
+                    setError("Invalid invitation code.");
                     setIsLoading(false);
                     return;
                 }
 
+                // 2. If code is valid, create the user
                 const userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 const user = userCredential.user;
 
-                // Save the user's provided name to the database
-                await setDoc(doc(db, 'users', user.uid), {
-                    uid: user.uid,
+                // 3. Save this first user as an Admin in the 'collectors' collection
+                await setDoc(doc(db, 'collectors', user.uid), {
+                    collectorName: nameAr,
                     email: user.email,
-                    nameAr: nameAr, // Use the name from the input field
-                    createdAt: new Date()
+                    role: 'Admin', // Assign the Admin role
+                    createdBy: user.uid, // The user created themselves
+                    createdAt: new Date(),
+                    branchId: 'main', // Assign a default or placeholder branch ID
                 });
+
+                // 4. Delete the invitation code so it cannot be used again
+                await deleteDoc(inviteRef);
+
                 navigate('/');
+                
+            } catch (err: any) {
+                if (err.code === 'auth/email-already-in-use') {
+                    setError('This email address is already in use.');
+                } else if (err.code === 'auth/weak-password') {
+                    setError('Password should be at least 6 characters long.');
+                } else {
+                    setError('Failed to create account. Please try again.');
+                }
+            } finally {
+                setIsLoading(false);
             }
-        } catch (err: any) {
-            if (err.code === 'auth/email-already-in-use') {
-                setError('This email address is already in use.');
-            } else if (err.code === 'auth/weak-password') {
-                setError('Password should be at least 6 characters long.');
-            } else if (err.code === 'auth/invalid-credential') {
-                 setError('Invalid credentials. Please check your email and password.');
-            } else {
-                setError('Failed to authenticate. Please try again.');
-            }
-        } finally {
-            setIsLoading(false);
         }
     };
 
@@ -68,10 +91,9 @@ const LoginPage: React.FC = () => {
         <div className="flex items-center justify-center min-h-screen bg-theme-light-secondary p-4" dir="rtl">
             <div className="w-full max-w-md p-8 space-y-6 bg-white rounded-lg shadow-lg">
                 <h1 className="text-3xl font-bold text-center text-delft-blue">
-                    {isLogin ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}
+                    {isLogin ? 'تسجيل الدخول' : 'إنشاء حساب مسؤول'}
                 </h1>
                 <form onSubmit={handleAuthAction} className="space-y-4">
-                    {/* Name field is now shown only on the signup form */}
                     {!isLogin && (
                         <input
                             type="text"
@@ -99,14 +121,24 @@ const LoginPage: React.FC = () => {
                         required
                     />
                     {!isLogin && (
-                         <input
-                            type="password"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            placeholder="تأكيد كلمة المرور"
-                            className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-lapis-lazuli"
-                            required
-                        />
+                        <>
+                             <input
+                                type="password"
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                placeholder="تأكيد كلمة المرور"
+                                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-lapis-lazuli"
+                                required
+                            />
+                            <input
+                                type="text"
+                                value={invitationCode}
+                                onChange={(e) => setInvitationCode(e.target.value)}
+                                placeholder="رمز الدعوة"
+                                className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-lapis-lazuli"
+                                required
+                            />
+                        </>
                     )}
                     {error && <p className="text-red-500 text-sm">{error}</p>}
                     <button

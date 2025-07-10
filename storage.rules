@@ -1,12 +1,26 @@
+// storage.rules
+
 rules_version = '2';
 
-// Craft rules based on data in your Firestore database
-// allow write: if firestore.get(
-//    /databases/(default)/documents/users/$(request.auth.uid)).data.isAdmin;
 service firebase.storage {
-  match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+  match /b/{bucket}/o { // Matches all files in the bucket
+
+    // === Rule 1: Global Company Logo ===
+    // This rule applies only to the single file at the path 'institute/logo'
+    match /institute/logo {
+      // Any logged-in user can read (download) the logo.
+      allow read: if request.auth != null;
+
+      // Only an authenticated user with an 'Admin' custom claim can write (upload/update/delete).
+      allow write: if request.auth.token.role == 'Admin';
+    }
+
+    // === Rule 2: General User-Specific Files ===
+    // This rule applies to any file inside a folder named after a user's ID.
+    // Example path: /user_files/abc123xyz/profile_picture.jpg
+    match /user_files/{userId}/{allPaths=**} {
+      // A user can only read or write files inside their own folder.
+      allow read, write: if request.auth.uid == userId;
     }
   }
 }

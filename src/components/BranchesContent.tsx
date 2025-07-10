@@ -9,10 +9,12 @@ import {
     onSnapshot,
     addDoc,
     updateDoc,
-    deleteDoc,
     doc,
-    serverTimestamp
+    serverTimestamp,
+    writeBatch
 } from 'firebase/firestore';
+import { findReference } from '../utils/firestoreHelpers';
+import InfoModal from './common/InfoModal';
 
 const DeleteIcon = () => (
     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -28,11 +30,9 @@ interface Branch {
     address: string;
     createdBy?: string;
     createdAt?: any;
-    lastModifiedBy?: string;
-    lastModifiedAt?: any;
 }
 
-const initialFormData: Omit<Branch, 'id' | 'createdBy' | 'createdAt' | 'lastModifiedBy' | 'lastModifiedAt'> = {
+const initialFormData: Omit<Branch, 'id' | 'createdBy' | 'createdAt'> = {
     branchCode: '',
     branchName: '',
     city: '',
@@ -40,7 +40,8 @@ const initialFormData: Omit<Branch, 'id' | 'createdBy' | 'createdAt' | 'lastModi
 };
 
 const BranchesContent: React.FC = () => {
-    const { user } = useAuth();
+    // NEW: Get permissions from useAuth
+    const { user, userProfile, permissions } = useAuth();
     const [branches, setBranches] = useState<Branch[]>([]);
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
@@ -49,101 +50,125 @@ const BranchesContent: React.FC = () => {
     const [isDataLoading, setIsDataLoading] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    
+    const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
+    const [infoModalMessage, setInfoModalMessage] = useState('');
+
+    // --- NEW: Create permission flags for easier access ---
+    const canAdd = permissions?.branches?.add || false;
+    const canEdit = permissions?.branches?.edit || false;
+    const canDelete = permissions?.branches?.delete || false;
 
     useEffect(() => {
-        if (!user) return;
-
+        // Data fetching remains the same, controlled by user profile role
+        if (!user || !userProfile) return;
         setIsDataLoading(true);
-        const branchesCollectionRef = collection(db, 'branches');
-        const q = query(branchesCollectionRef, where("createdBy", "==", user.uid));
 
-        const unsubscribe = onSnapshot(q, (querySnapshot) => {
-            const branchesData: Branch[] = [];
-            querySnapshot.forEach((doc) => {
-                branchesData.push({ id: doc.id, ...doc.data() } as Branch);
-            });
+        let branchesQuery;
+        if (userProfile.role === 'Admin') {
+            branchesQuery = query(collection(db, 'branches'));
+        } else {
+            branchesQuery = query(collection(db, 'branches'), where("createdBy", "==", user.uid));
+        }
+
+        const unsubscribe = onSnapshot(branchesQuery, (querySnapshot) => {
+            const branchesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Branch));
             setBranches(branchesData);
             setIsDataLoading(false);
         }, (error) => {
             console.error("Error fetching branches: ", error);
             setIsDataLoading(false);
         });
-
         return () => unsubscribe();
-    }, [user]);
+    }, [user, userProfile]);
 
-    const openAddNewModal = () => {
-        setEditingBranch(null);
-        setFormData({
-            ...initialFormData,
-            branchCode: `BR-${Date.now().toString().slice(-6)}`
-        });
-        setFormError(null);
-        setIsFormOpen(true);
-    };
+    const checkReferencesAndDelete = async (ids: string[]) => {
+        // NEW: Permission check
+        if (!canDelete) {
+            setFormError("You don't have permission to delete branches.");
+            return;
+        }
 
-    const handleDoubleClickEdit = (branch: Branch) => {
-        setEditingBranch(branch);
-        const { id, createdBy, createdAt, lastModifiedBy, lastModifiedAt, ...editableData } = branch;
-        setFormData(editableData);
-        setFormError(null);
-        setIsFormOpen(true);
-    };
-
-    const handleDeleteSelected = async () => {
-        if (selectedIds.length === 0 || !window.confirm(`هل أنت متأكد من حذف ${selectedIds.length} فرع (فروع)؟`)) return;
         setIsLoading(true);
-        try {
-            for (const id of selectedIds) {
-                await deleteDoc(doc(db, 'branches', id));
-            }
-            setSelectedIds([]);
-        } catch (error) {
-            console.error("Error deleting documents: ", error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+        const referenceChecks = [
+            { collectionName: 'collectors', fieldName: 'branchId', label: 'المحصلين' },
+            { collectionName: 'batches', fieldName: 'branchId', label: 'الدفعات' }
+        ];
 
-    const handleDeleteRow = async (branchId: string) => {
-        if (window.confirm(`هل أنت متأكد من حذف هذا الفرع؟`)) {
-            try {
-                await deleteDoc(doc(db, 'branches', branchId));
-            } catch (error) {
-                console.error("Error deleting document: ", error);
+        for (const id of ids) {
+            const referenceFoundIn = await findReference(referenceChecks, id);
+            if (referenceFoundIn) {
+                setInfoModalMessage(`لا يمكن حذف هذا الفرع لأنه مرتبط ببيانات في جدول ${referenceFoundIn}.`);
+                setIsInfoModalOpen(true);
+                setIsLoading(false);
+                return; 
             }
         }
+
+        const confirmMessage = `هل أنت متأكد من حذف ${ids.length} فرع (فروع)؟`;
+        if (window.confirm(confirmMessage)) {
+            try {
+                const batch = writeBatch(db);
+                ids.forEach(id => batch.delete(doc(db, 'branches', id)));
+                await batch.commit();
+                setSelectedIds(prev => prev.filter(id => !ids.includes(id)));
+            } catch (error) {
+                console.error("Error deleting documents: ", error);
+                setFormError("فشل حذف الفروع.");
+            }
+        }
+        setIsLoading(false);
     };
 
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!user) return;
 
+        // NEW: Permission check
+        if (editingBranch && !canEdit) {
+            setFormError("You don't have permission to edit branches.");
+            return;
+        }
+        if (!editingBranch && !canAdd) {
+             setFormError("You don't have permission to add branches.");
+            return;
+        }
+
         setIsLoading(true);
         setFormError(null);
-
         try {
             if (editingBranch) {
-                const branchDocRef = doc(db, 'branches', editingBranch.id);
-                await updateDoc(branchDocRef, {
-                    ...formData,
-                    lastModifiedBy: user.uid,
-                    lastModifiedAt: serverTimestamp(),
-                });
+                await updateDoc(doc(db, 'branches', editingBranch.id), { ...formData, lastModifiedAt: serverTimestamp() });
             } else {
-                await addDoc(collection(db, 'branches'), {
-                    ...formData,
-                    createdBy: user.uid,
-                    createdAt: serverTimestamp(),
-                });
+                await addDoc(collection(db, 'branches'), { ...formData, createdBy: user.uid, createdAt: serverTimestamp() });
             }
             setIsFormOpen(false);
-        } catch (error: any) {
-            console.error("Error saving branch: ", error);
-            setFormError("فشل الحفظ. قد تكون المشكلة في أذونات قاعدة البيانات.");
+        } catch (error) {
+            setFormError("فشل الحفظ. تحقق من أذونات قاعدة البيانات.");
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const openAddNewModal = () => {
+        // NEW: Permission check
+        if (!canAdd) return;
+
+        setEditingBranch(null);
+        setFormData({ ...initialFormData, branchCode: `BR-${Date.now().toString().slice(-6)}` });
+        setFormError(null);
+        setIsFormOpen(true);
+    };
+
+    const handleDoubleClickEdit = (branch: Branch) => {
+        // NEW: Permission check
+        if (!canEdit) return;
+
+        setEditingBranch(branch);
+        const { id, createdBy, createdAt, ...editableData } = branch;
+        setFormData(editableData);
+        setFormError(null);
+        setIsFormOpen(true);
     };
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -154,19 +179,22 @@ const BranchesContent: React.FC = () => {
 
     return (
         <div className="h-full" dir="rtl">
+            <InfoModal isOpen={isInfoModalOpen} onClose={() => setIsInfoModalOpen(false)} title="عملية مرفوضة" message={infoModalMessage} />
             <div className="bg-white rounded-lg shadow-lg p-4 border">
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
                         <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الفروع</h2>
-                        {selectedIds.length > 0 && (
-                            <div className="relative">
-                                <button onClick={handleDeleteSelected} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold">
-                                    {`حذف (${selectedIds.length})`}
-                                </button>
-                            </div>
+                        {/* NEW: Conditional rendering based on delete permission */}
+                        {canDelete && selectedIds.length > 0 && (
+                            <button onClick={() => checkReferencesAndDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
+                                {`حذف (${selectedIds.length})`}
+                            </button>
                         )}
                     </div>
-                    <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة فرع</button>
+                    {/* NEW: Conditional rendering based on add permission */}
+                    {canAdd && (
+                        <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة فرع</button>
+                    )}
                 </div>
                 <div className="overflow-x-auto">
                     {isDataLoading ? (
@@ -180,23 +208,35 @@ const BranchesContent: React.FC = () => {
                                     <th className="p-2 text-right">اسم الفرع</th>
                                     <th className="p-2 text-right">المدينة</th>
                                     <th className="p-2 text-right">العنوان</th>
-                                    <th className="p-2 text-center">إجراءات</th>
+                                    {/* NEW: Conditionally render actions header */}
+                                    {canDelete && <th className="p-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {branches.length === 0 ? (
-                                    <tr><td colSpan={6} className="text-center py-8 text-gray-500">لم يتم إضافة أي فروع بعد.</td></tr>
+                                    <tr><td colSpan={canDelete ? 6 : 5} className="text-center py-8 text-gray-500">لم يتم إضافة أي فروع بعد.</td></tr>
                                 ) : (
                                     branches.map((branch) => (
-                                        <tr key={branch.id} className={`border-b cursor-pointer ${selectedIds.includes(branch.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} onClick={() => handleRowClick(branch.id)} onDoubleClick={() => handleDoubleClickEdit(branch)}>
+                                        <tr 
+                                            key={branch.id} 
+                                            className={`border-b cursor-pointer ${selectedIds.includes(branch.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
+                                            onClick={() => handleRowClick(branch.id)} 
+                                            // NEW: Conditionally attach double-click if user can edit
+                                            onDoubleClick={() => canEdit && handleDoubleClickEdit(branch)}
+                                        >
                                             <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, branch.id)}><input type="checkbox" checked={selectedIds.includes(branch.id)} readOnly /></td>
                                             <td className="p-2">{branch.branchCode}</td>
                                             <td className="p-2">{branch.branchName}</td>
                                             <td className="p-2">{branch.city}</td>
                                             <td className="p-2">{branch.address}</td>
-                                            <td className="p-2 text-center">
-                                                <button onClick={(e) => { e.stopPropagation(); handleDeleteRow(branch.id); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
-                                            </td>
+                                            {/* NEW: Conditionally render action cell */}
+                                            {canDelete && (
+                                                <td className="p-2 text-center">
+                                                    <button onClick={(e) => { e.stopPropagation(); checkReferencesAndDelete([branch.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف">
+                                                        <DeleteIcon />
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
                                     ))
                                 )}

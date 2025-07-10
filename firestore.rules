@@ -1,9 +1,58 @@
+// firestore.rules
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    // This function checks the 'collectors' collection to get a user's role.
+    function getUserRole(userId) {
+      return get(/databases/$(database)/documents/collectors/$(userId)).data.role;
+    }
+
+    // This rule allows anyone to read the invitations for the signup process.
+    match /invitations/{inviteId} {
+        allow read: if true;
+        allow write: if false; // No one should write/delete invites from the app
+    }
+
+    // This rule allows a user to read their own profile from the collectors collection.
+    match /collectors/{userId} {
+        allow read: if request.auth.uid == userId || getUserRole(request.auth.uid) == 'Admin';
+        // Only Admins can create or delete collectors (via the Cloud Function)
+        // Updating is handled by the user themselves or an Admin.
+        allow write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == userId;
+    }
+    
+    // --- TEMPLATE FOR YOUR OTHER COLLECTIONS ---
+    // Apply this logic to branches, students, batches, transactions, and banks.
+    match /branches/{branchId} {
+      // An Admin can read/write ANY document.
+      // A non-Admin can ONLY read/write documents where their UID matches the 'createdBy' field.
+      allow read, write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == resource.data.createdBy;
+    }
+
+    match /students/{studentId} {
+       allow read, write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == resource.data.createdBy;
+    }
+
+    match /batches/{batchId} {
+       allow read, write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == resource.data.createdBy;
+    }
+    
+    match /transactions/{transactionId} {
+        allow read, write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == resource.data.createdBy;
+    }
+    
+    match /banks/{bankId} {
+        allow read, write: if getUserRole(request.auth.uid) == 'Admin' || request.auth.uid == resource.data.createdBy;
+    }
+    
+    match /settings/main_settings {
+      // Allow any authenticated user to read the main settings (like the logo).
+      allow read: if request.auth != null;
+      // Only allow users with the 'Admin' role to write/change the settings.
+      allow write: if getUserRole(request.auth.uid) == 'Admin'; // <-- THIS LINE WAS MISSING
     }
   }
 }
