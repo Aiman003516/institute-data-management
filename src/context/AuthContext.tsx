@@ -5,7 +5,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 
 export interface UserProfile {
-    collectorName: string; // <-- FIXED: Changed from nameAr to collectorName
+    collectorName: string;
     role: 'Admin' | 'Collector' | 'Viewer' | string;
 }
 
@@ -24,6 +24,7 @@ export interface AppPermissions {
     students: ModulePermissions;
     transactions: ModulePermissions;
     banks: ModulePermissions;
+    reports: { view: boolean; }; // ADDED THIS LINE FOR REPORTS PERMISSION
 }
 
 interface AuthContextType {

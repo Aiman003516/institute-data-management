@@ -24,6 +24,7 @@ const defaultPermissions = {
     students: { view: false, add: false, edit: false, delete: false, bulkAdd: false, viewReport: false },
     transactions: { view: false, add: false, edit: false, delete: false },
     banks: { view: false, add: false, edit: false, delete: false, bulkAdd: false },
+    reports: { view: false },
 };
 
 /**
