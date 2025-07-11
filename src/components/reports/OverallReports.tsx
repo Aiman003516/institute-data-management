@@ -1,15 +1,23 @@
 // src/components/reports/OverallReports.tsx
-import React, { useState, useEffect } from 'react';
-import { db } from '../../firebase'; // Assuming firebase.ts is one level up from components
-import { collection, query, getDocs } from 'firebase/firestore';
+import React, { useState, useEffect, useMemo } from 'react';
+import { db } from '../../firebase';
+import { collection, query, getDocs, where } from 'firebase/firestore';
+import { useAuth } from '../../context/AuthContext';
 
-// Define interfaces for data you might fetch
-// These should mirror your Firestore document structures
+import AllStudentsReport from './AllStudentsReport';
+import StudentsByBranchReport from './StudentsByBranchReport';
+import StudentsByCollectorReport from './StudentsByCollectorReport';
+import GenerateInstallmentsReport from './GenerateInstallmentsReport';
+import StudentStatementReport from './StudentStatementReport';
+
 interface Student {
     id: string;
     fullName: string;
     remainingBalance: number;
-    // ... other student fields you need for reports
+    status: 'Active' | 'Inactive';
+    branchId: string;
+    createdBy: string;
+    courseCost: number;
 }
 
 interface Transaction {
@@ -18,29 +26,26 @@ interface Transaction {
     transactionDate: string;
     debit: number;
     credit: number;
-    // ... other transaction fields
 }
 
 interface Collector {
     id: string;
     collectorName: string;
-    // ... other collector fields
 }
 
 interface Batch {
     id: string;
     sessionName: string;
     courseCost: number;
-    // ... other batch fields
 }
 
 interface Branch {
     id: string;
     branchName: string;
-    // ... other branch fields
 }
 
 const OverallReports: React.FC = () => {
+    const { permissions } = useAuth();
     const [students, setStudents] = useState<Student[]>([]);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [collectors, setCollectors] = useState<Collector[]>([]);
@@ -48,86 +53,124 @@ const OverallReports: React.FC = () => {
     const [branches, setBranches] = useState<Branch[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [selectedReport, setSelectedReport] = useState<string>('allStudents');
+
+    const canViewReports = permissions?.reports?.view || false;
 
     useEffect(() => {
+        if (!canViewReports) {
+            setError("You don't have permission to view reports.");
+            setIsLoading(false);
+            return;
+        }
+
         const fetchData = async () => {
             setIsLoading(true);
             setError(null);
             try {
-                // Fetch Students
                 const studentsSnapshot = await getDocs(collection(db, 'students'));
                 setStudents(studentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Student)));
 
-                // Fetch Transactions
                 const transactionsSnapshot = await getDocs(collection(db, 'transactions'));
                 setTransactions(transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction)));
 
-                // Fetch Collectors
                 const collectorsSnapshot = await getDocs(collection(db, 'collectors'));
                 setCollectors(collectorsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Collector)));
 
-                // Fetch Batches
                 const batchesSnapshot = await getDocs(collection(db, 'batches'));
                 setBatches(batchesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Batch)));
 
-                // Fetch Branches
                 const branchesSnapshot = await getDocs(collection(db, 'branches'));
                 setBranches(branchesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Branch)));
 
             } catch (err) {
                 console.error("Error fetching reports data:", err);
-                setError("Failed to load reports data.");
+                setError("Failed to load reports data. Please check your permissions.");
             } finally {
                 setIsLoading(false);
             }
         };
 
         fetchData();
-    }, []);
+    }, [canViewReports]);
+
+    const enrichedStudents = useMemo(() => {
+        const branchMap = new Map(branches.map(b => [b.id, b.branchName]));
+        return students.map(student => ({
+            ...student,
+            branchName: branchMap.get(student.branchId) || '-',
+        }));
+    }, [students, branches]);
 
     if (isLoading) {
-        return <div className="text-center py-8">جاري تحميل بيانات التقارير الشاملة...</div>;
+        return <div className="text-center py-8">جاري تحميل بيانات التقارير...</div>;
     }
 
     if (error) {
         return <div className="text-center py-8 text-red-600">خطأ: {error}</div>;
     }
 
+    const renderSelectedReport = () => {
+        switch (selectedReport) {
+            case 'allStudents':
+                return <AllStudentsReport students={enrichedStudents} />;
+            case 'studentsByBranch':
+                return <StudentsByBranchReport students={students} branches={branches} />;
+            case 'studentsByCollector':
+                return <StudentsByCollectorReport students={students} collectors={collectors} />;
+            case 'generateInstallments':
+                return <GenerateInstallmentsReport batches={batches} />;
+            case 'studentCard':
+                return (
+                    <div className="border p-6 rounded-lg shadow-sm">
+                        <p>هذه الصفحة ستعرض تقرير بطاقة الطالب.</p>
+                    </div>
+                );
+            case 'fullStudentReport':
+                return (
+                    <div className="border p-6 rounded-lg shadow-sm">
+                        <p>هذه الصفحة ستعرض تقرير الطالب الكامل.</p>
+                    </div>
+                );
+            case 'studentAccountStatement':
+                 return <StudentStatementReport students={students} />;
+            default:
+                return <p className="text-center py-8 text-gray-500">الرجاء اختيار تقرير لعرضه.</p>;
+        }
+    };
+    
+    const NavButton: React.FC<{ reportKey: string; children: React.ReactNode }> = ({ reportKey, children }) => (
+        <button
+            onClick={() => setSelectedReport(reportKey)}
+            className={`w-full text-right px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${selectedReport === reportKey ? 'bg-delft-blue text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+        >
+            {children}
+        </button>
+    );
+
     return (
-        <div className="max-w-6xl mx-auto mt-4 p-4 bg-white rounded-lg shadow-lg" dir="rtl">
-            <h2 className="text-2xl font-bold text-theme-dark-primary mb-6 text-center">التقارير الشاملة</h2>
-            
-            {/* Example: Displaying some fetched data counts */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-                <div className="bg-blue-50 p-4 rounded-lg shadow-sm text-center">
-                    <h3 className="text-lg font-semibold text-blue-800">عدد الطلاب</h3>
-                    <p className="text-3xl font-bold text-blue-600">{students.length}</p>
-                </div>
-                <div className="bg-green-50 p-4 rounded-lg shadow-sm text-center">
-                    <h3 className="text-lg font-semibold text-green-800">عدد التحصيلات</h3>
-                    <p className="text-3xl font-bold text-green-600">{transactions.length}</p>
-                </div>
-                <div className="bg-yellow-50 p-4 rounded-lg shadow-sm text-center">
-                    <h3 className="text-lg font-semibold text-yellow-800">عدد المحصلين</h3>
-                    <p className="text-3xl font-bold text-yellow-600">{collectors.length}</p>
-                </div>
-                {/* Add more summary cards as needed */}
-            </div>
+        <div className="max-w-7xl mx-auto mt-4" dir="rtl">
+            <div className="flex flex-row-reverse gap-6">
+                
+                <main className="flex-grow">
+                    {renderSelectedReport()}
+                </main>
 
-            {/* Placeholder for specific report sections */}
-            <div className="space-y-8">
-                <section className="border p-6 rounded-lg shadow-sm">
-                    <h3 className="text-xl font-semibold mb-4 text-theme-dark-primary">ملخصات مالية</h3>
-                    <p>هنا ستعرض ملخصات الديون، المدفوعات، الأرصدة المتبقية.</p>
-                    {/* You will add charts, tables, and calculations here */}
-                </section>
-
-                <section className="border p-6 rounded-lg shadow-sm">
-                    <h3 className="text-xl font-semibold mb-4 text-theme-dark-primary">إحصائيات الطلاب والدفعات</h3>
-                    <p>هنا ستعرض معلومات حول حالات الطلاب، توزعهم على الدفعات.</p>
-                    {/* You will add charts, tables, and calculations here */}
-                </section>
-                {/* More sections for different types of reports */}
+                <aside className="w-64 flex-shrink-0">
+                    <div className="bg-white p-4 rounded-lg shadow-sm sticky top-20">
+                         <h3 className="text-lg font-bold text-theme-dark-primary mb-4 border-b pb-2">قائمة التقارير</h3>
+                         <nav className="flex flex-col gap-2">
+                            <NavButton reportKey="allStudents">تقرير أسماء الطلاب</NavButton>
+                            <NavButton reportKey="studentsByBranch">تقرير الطلاب مستوى الفرع</NavButton>
+                            <NavButton reportKey="studentsByCollector">تقرير الطلاب على مستوى المحصلين</NavButton>
+                            <NavButton reportKey="studentCard">تقرير بطاقة الطالب</NavButton>
+                            <NavButton reportKey="fullStudentReport">تقرير الطالب الكامل</NavButton>
+                            <NavButton reportKey="studentAccountStatement">كشف حساب طالب</NavButton>
+                            <NavButton reportKey="generateInstallments">إنشاء الأقساط</NavButton>
+                         </nav>
+                    </div>
+                </aside>
+                
             </div>
         </div>
     );

@@ -48,9 +48,15 @@ const initialFormData: Omit<Collector, 'id' | 'createdBy' | 'createdAt'> = {
     branchId: '',
 };
 
+// Helper for translating role names for display
+const roleTranslations: { [key: string]: string } = {
+    Admin: 'مدير',
+    Collector: 'محصل',
+    Viewer: 'مشاهد',
+};
+
 const CollectorsContent: React.FC = () => {
-    // NEW: Get permissions from useAuth
-    const { user, permissions } = useAuth();
+    const { user, userProfile, permissions } = useAuth();
     const [collectors, setCollectors] = useState<Collector[]>([]);
     const [branches, setBranches] = useState<BranchInfo[]>([]);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -64,28 +70,35 @@ const CollectorsContent: React.FC = () => {
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
     const [infoModalMessage, setInfoModalMessage] = useState('');
 
-    // --- NEW: Create permission flags for easier access ---
     const canAdd = permissions?.collectors?.add || false;
     const canEdit = permissions?.collectors?.edit || false;
     const canDelete = permissions?.collectors?.delete || false;
 
     useEffect(() => {
         if (!user) return;
-        // Fetch branches created by the user to populate the dropdown
-        const branchesQuery = query(collection(db, 'branches'), where("createdBy", "==", user.uid));
+
+        let branchesQuery;
+        // Admins should see all branches to assign collectors to any branch
+        if (userProfile?.role === 'Admin') {
+            branchesQuery = query(collection(db, 'branches'));
+        } else {
+            // Non-admins can only assign collectors to their own branch(es)
+            // This might need adjustment based on whether a user can belong to multiple branches
+            branchesQuery = query(collection(db, 'branches'), where("createdBy", "==", user.uid));
+        }
+
         const unsubscribeBranches = onSnapshot(branchesQuery, (snapshot) => {
             setBranches(snapshot.docs.map(doc => ({ id: doc.id, branchName: doc.data().branchName })));
         });
 
-        // Fetch collectors created by the user
-        const collectorsQuery = query(collection(db, 'collectors'), where("createdBy", "==", user.uid));
+        const collectorsQuery = query(collection(db, 'collectors'));
         const unsubscribeCollectors = onSnapshot(collectorsQuery, (snapshot) => {
             setCollectors(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Collector)));
             setIsDataLoading(false);
         });
 
         return () => { unsubscribeBranches(); unsubscribeCollectors(); };
-    }, [user]);
+    }, [user, userProfile]);
 
     const collectorsWithBranchNames = collectors.map(collector => ({
         ...collector,
@@ -93,7 +106,6 @@ const CollectorsContent: React.FC = () => {
     }));
 
     const handleDelete = async (ids: string[]) => {
-        // NEW: Permission check
         if (!canDelete) {
             setFormError("You don't have permission to delete collectors.");
             return;
@@ -139,7 +151,6 @@ const CollectorsContent: React.FC = () => {
         setFormError(null);
 
         if (editingCollector) {
-            // NEW: Permission check for editing
             if (!canEdit) {
                 setFormError("You don't have permission to edit collectors.");
                 setIsLoading(false);
@@ -158,7 +169,6 @@ const CollectorsContent: React.FC = () => {
             return;
         }
 
-        // NEW: Permission check for adding
         if (!canAdd) {
             setFormError("You don't have permission to add collectors.");
             setIsLoading(false);
@@ -177,7 +187,6 @@ const CollectorsContent: React.FC = () => {
     };
 
     const openAddNewModal = () => {
-        // NEW: Permission check
         if (!canAdd) return;
         setEditingCollector(null);
         setFormData({ ...initialFormData, collectorCode: `COL-${Date.now().toString().slice(-6)}` });
@@ -186,7 +195,6 @@ const CollectorsContent: React.FC = () => {
     };
 
     const handleDoubleClickEdit = (collector: Collector) => {
-        // NEW: Permission check
         if (!canEdit) return;
         setEditingCollector(collector);
         const { id, createdBy, createdAt, password, ...editableData } = collector;
@@ -195,7 +203,17 @@ const CollectorsContent: React.FC = () => {
         setIsFormOpen(true);
     };
 
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        const { name, value } = e.target;
+        let processedValue = value;
+
+        if (name === 'collectorName') {
+            processedValue = value.replace(/[0-9]/g, '');
+        }
+
+        setFormData(prev => ({ ...prev, [name]: processedValue }));
+    };
+
     const handleCheckboxClick = (e: React.MouseEvent, id: string) => { e.stopPropagation(); setSelectedIds(prev => prev.includes(id) ? prev.filter(pId => pId !== id) : [...prev, id]); };
     const handleRowClick = (id: string) => { setSelectedIds(prev => prev.includes(id) ? prev.filter(pId => pId !== id) : [...prev, id]); };
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => { setSelectedIds(e.target.checked ? collectors.map(b => b.id) : []); };
@@ -208,14 +226,12 @@ const CollectorsContent: React.FC = () => {
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
                         <h2 className="text-lg font-semibold text-theme-dark-primary">جدول المحصلين</h2>
-                        {/* NEW: Conditionally render based on delete permission */}
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={() => handleDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
                             </button>
                         )}
                     </div>
-                    {/* NEW: Conditionally render based on add permission */}
                     {canAdd && (
                         <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة محصل</button>
                     )}
@@ -227,13 +243,12 @@ const CollectorsContent: React.FC = () => {
                         <table className="min-w-full bg-white text-sm">
                             <thead className="bg-gray-100">
                                 <tr>
-                                    <th className="p-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
-                                    <th className="p-2 text-right">اسم المحصل</th>
-                                    <th className="p-2 text-right">البريد الإلكتروني</th>
-                                    <th className="p-2 text-right">الدور</th>
-                                    <th className="p-2 text-right">الفرع</th>
-                                    {/* NEW: Conditionally render actions header */}
-                                    {canDelete && <th className="p-2 text-center">إجراءات</th>}
+                                    <th className="px-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
+                                    <th className="px-2 text-right">اسم المحصل</th>
+                                    <th className="px-2 text-right">البريد الإلكتروني</th>
+                                    <th className="px-2 text-right">الدور</th>
+                                    <th className="px-2 text-right">الفرع</th>
+                                    {canDelete && <th className="px-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -243,19 +258,17 @@ const CollectorsContent: React.FC = () => {
                                     collectorsWithBranchNames.map((collector) => (
                                         <tr 
                                             key={collector.id} 
-                                            className={`border-b cursor-pointer ${selectedIds.includes(collector.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
+                                            className={`border-b cursor-pointer h-4 ${selectedIds.includes(collector.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
                                             onClick={() => handleRowClick(collector.id)} 
-                                            // NEW: Conditionally attach double-click if user can edit
                                             onDoubleClick={() => canEdit && handleDoubleClickEdit(collector)}
                                         >
-                                            <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, collector.id)}><input type="checkbox" checked={selectedIds.includes(collector.id)} readOnly /></td>
-                                            <td className="p-2">{collector.collectorName}</td>
-                                            <td className="p-2">{collector.email}</td>
-                                            <td className="p-2">{collector.role}</td>
-                                            <td className="p-2">{collector.branchName}</td>
-                                            {/* NEW: Conditionally render action cell */}
+                                            <td className="px-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, collector.id)}><input type="checkbox" checked={selectedIds.includes(collector.id)} readOnly /></td>
+                                            <td className="px-2">{collector.collectorName}</td>
+                                            <td className="px-2">{collector.email}</td>
+                                            <td className="px-2">{roleTranslations[collector.role] || collector.role}</td>
+                                            <td className="px-2">{collector.branchName}</td>
                                             {canDelete && (
-                                                <td className="p-2 text-center">
+                                                <td className="px-2 text-center">
                                                     <button onClick={(e) => { e.stopPropagation(); handleDelete([collector.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف">
                                                         <DeleteIcon />
                                                     </button>
@@ -273,23 +286,23 @@ const CollectorsContent: React.FC = () => {
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
                     <div className="p-4 rounded-xl shadow-2xl w-full max-w-lg border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-4">{editingCollector ? 'تعديل محصل' : 'إضافة محصل جديد'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-2">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                <input name="collectorCode" placeholder="كود المحصل" value={formData.collectorCode} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required />
-                                <input name="collectorName" placeholder="اسم المحصل" value={formData.collectorName} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required />
+                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingCollector ? 'تعديل محصل' : 'إضافة محصل جديد'}</h2>
+                        <form onSubmit={handleFormSubmit} className="space-y-px">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
+                                <input name="collectorCode" placeholder="كود المحصل" value={formData.collectorCode} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
+                                <input name="collectorName" placeholder="اسم المحصل" value={formData.collectorName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
                                 <div className="md:col-span-2">
-                                    <input name="email" type="email" placeholder="البريد الإلكتروني" value={formData.email} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required disabled={!!editingCollector} />
+                                    <input name="email" type="email" placeholder="البريد الإلكتروني" value={formData.email} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required disabled={!!editingCollector} />
                                 </div>
-                                <input type="password" name="password" placeholder={editingCollector ? "لا يمكن تعديل كلمة المرور هنا" : "كلمة المرور"} value={formData.password || ''} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required={!editingCollector} disabled={!!editingCollector} />
-                                <select name="role" value={formData.role} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded bg-white" required>
+                                <input type="password" name="password" placeholder={editingCollector ? "لا يمكن تعديل كلمة المرور هنا" : "كلمة المرور"} value={formData.password || ''} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required={!editingCollector} disabled={!!editingCollector} />
+                                <select name="role" value={formData.role} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border bg-white" required>
                                     <option value="">اختر الدور</option>
-                                    <option value="Admin">Admin</option>
-                                    <option value="Collector">Collector</option>
-                                    <option value="Viewer">Viewer</option>
+                                    <option value="Admin">مدير</option>
+                                    <option value="Collector">محصل</option>
+                                    <option value="Viewer">مشاهد</option>
                                 </select>
                                 <div className="md:col-span-2">
-                                    <select name="branchId" value={formData.branchId} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded bg-white" required>
+                                    <select name="branchId" value={formData.branchId} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border bg-white" required>
                                         <option value="">اختر الفرع</option>
                                         {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
                                     </select>

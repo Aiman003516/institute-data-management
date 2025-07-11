@@ -13,7 +13,7 @@ import BatchesContent from './components/BatchesContent';
 import StudentsContent from './components/StudentsContent';
 import TransactionsContent from './components/TransactionsContent';
 import BanksContent from './components/BanksContent';
-import OverallReports from './components/reports/OverallReports'; // ADD THIS LINE
+import OverallReports from './components/reports/OverallReports';
 
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -58,7 +58,7 @@ const App: React.FC = () => {
                 <Route path="students" element={<StudentsContent />} />
                 <Route path="transactions" element={<TransactionsContent />} />
                 <Route path="banks" element={<BanksContent />} /> 
-                <Route path="reports" element={<OverallReports />} /> {/* ADD THIS ROUTE */}
+                <Route path="reports" element={<OverallReports />} />
                 <Route path="settings" element={<SettingsPage />} /> 
             </Route>
             

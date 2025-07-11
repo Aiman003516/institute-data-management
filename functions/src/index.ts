@@ -16,16 +16,8 @@ const db = admin.firestore();
 // Set global options for the functions
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 
-// --- NEW: Define a default, locked-down set of permissions for any new user. ---
-const defaultPermissions = {
-    branches: { view: false, add: false, edit: false, delete: false },
-    collectors: { view: false, add: false, edit: false, delete: false },
-    batches: { view: false, add: false, edit: false, delete: false },
-    students: { view: false, add: false, edit: false, delete: false, bulkAdd: false, viewReport: false },
-    transactions: { view: false, add: false, edit: false, delete: false },
-    banks: { view: false, add: false, edit: false, delete: false, bulkAdd: false },
-    reports: { view: false },
-};
+// --- Removed: The 'defaultPermissions' constant as it was not being used directly in this file
+// and permissions are managed via the 'permissions' collection in Firestore.
 
 /**
  * Creates a new user in Firebase Auth and a corresponding profile in Firestore.
@@ -69,15 +61,14 @@ export const createCollectorUser = onCall(async (request) => {
         });
 
         // 5. Create the new user's profile document in the 'collectors' collection.
-        // MODIFIED: The user is created with default (disabled) permissions.
-        // An admin must enable their permissions from the Settings page.
+        // The user is created with the specified role. Their specific permissions
+        // will be fetched by the frontend from the 'permissions' collection based on this role.
         await db.collection("collectors").doc(userRecord.uid).set({
             collectorName, 
             collectorCode, 
             email, 
             branchId,
             role, // Set the role for the new user (e.g., 'Collector', 'Viewer')
-            permissions: defaultPermissions, // Assign default, disabled permissions
             createdBy: callerUid,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });

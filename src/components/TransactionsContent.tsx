@@ -1,5 +1,5 @@
 // src/components/TransactionsContent.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -10,23 +10,21 @@ import {
     doc,
     serverTimestamp,
     getDoc,
-    runTransaction, // Used for atomic updates
-    increment // Used for atomically incrementing/decrementing values
+    runTransaction,
+    increment
 } from 'firebase/firestore';
 import InfoModal from './common/InfoModal';
 import SearchableSelect from './common/SearchableSelect';
 
-// --- Icons ---
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 
-// --- Interfaces ---
-interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; newRemainingBalance?: number; } // Add newRemainingBalance
-interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; }
+interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; newRemainingBalance?: number; }
+interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; }
 interface CollectorInfo { id: string; collectorName: string; }
 interface BranchInfo { id: string; branchName: string; }
 
-const initialFormData: Omit<Transaction, 'id' | 'createdBy' | 'createdAt' | 'newRemainingBalance'> = { //
+const initialFormData: Omit<Transaction, 'id' | 'createdBy' | 'createdAt' | 'newRemainingBalance'> = {
     sequence: '', studentId: '', transactionDate: '', collectionMethod: 'Cash',
     collectorId: '', branchId: '', debit: 0, credit: 0,
 };
@@ -48,6 +46,7 @@ const TransactionsContent: React.FC = () => {
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
     const [infoModalMessage, setInfoModalMessage] = useState('');
     const [selectedStudentBalance, setSelectedStudentBalance] = useState<number | null>(null);
+    const [selectedStudentPaid, setSelectedStudentPaid] = useState<number | null>(null);
 
     const canAdd = permissions?.transactions?.add || false;
     const canEdit = permissions?.transactions?.edit || false;
@@ -57,7 +56,7 @@ const TransactionsContent: React.FC = () => {
         if (!user) return;
         const commonQuery = (col: string) => query(collection(db, col));
         
-        const unsubStudents = onSnapshot(commonQuery('students'), snap => setStudents(snap.docs.map(d => ({ id: d.id, fullName: d.data().fullName, remainingBalance: d.data().remainingBalance } as StudentFinancialInfo))));
+        const unsubStudents = onSnapshot(commonQuery('students'), snap => setStudents(snap.docs.map(d => ({ id: d.id, ...d.data() } as StudentFinancialInfo))));
         const unsubCollectors = onSnapshot(commonQuery('collectors'), snap => setCollectors(snap.docs.map(d => ({ id: d.id, collectorName: d.data().collectorName }))));
         const unsubBranches = onSnapshot(commonQuery('branches'), snap => setBranches(snap.docs.map(d => ({ id: d.id, branchName: d.data().branchName }))));
         const unsubTransactions = onSnapshot(query(collection(db, 'transactions'), where("createdBy", "==", user.uid)), snap => {
@@ -67,8 +66,24 @@ const TransactionsContent: React.FC = () => {
         return () => { unsubStudents(); unsubCollectors(); unsubBranches(); unsubTransactions(); };
     }, [user]);
 
-    const transactionsWithNames = transactions.map(t => ({ ...t, studentName: students.find(s => s.id === t.studentId)?.fullName || 'N/A', collectorName: collectors.find(c => c.id === t.collectorId)?.collectorName || 'N/A', branchName: branches.find(b => b.id === t.branchId)?.branchName || 'N/A' }));
-    const filteredTransactions = transactionsWithNames.filter(t => t.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || t.collectorName.toLowerCase().includes(searchTerm.toLowerCase()) || t.sequence.toLowerCase().includes(searchTerm.toLowerCase()));
+    const enrichedTransactions = useMemo(() => {
+        return transactions.map(t => {
+            const student = students.find(s => s.id === t.studentId);
+            const studentName = student?.fullName || 'N/A';
+            const collectorName = collectors.find(c => c.id === t.collectorId)?.collectorName || 'N/A';
+            const branchName = branches.find(b => b.id === t.branchId)?.branchName || 'N/A';
+
+            // Calculate paid amount based on the balance *after* this transaction
+            const balanceAfter = t.newRemainingBalance;
+            const totalPaid = student && typeof balanceAfter === 'number'
+                ? student.courseCost - balanceAfter
+                : null;
+
+            return { ...t, studentName, collectorName, branchName, totalPaid, balanceAfter };
+        });
+    }, [transactions, students, collectors, branches]);
+
+    const filteredTransactions = enrichedTransactions.filter(t => t.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || t.collectorName.toLowerCase().includes(searchTerm.toLowerCase()) || t.sequence.toLowerCase().includes(searchTerm.toLowerCase()));
 
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -88,30 +103,25 @@ const TransactionsContent: React.FC = () => {
                 if (!studentDoc.exists()) {
                     throw new Error("Student document not found!");
                 }
-                // Get current balance of the student for calculation
                 const currentStudentBalance = Number(studentDoc.data()?.remainingBalance || 0);
 
                 if (editingTransaction) {
                     const transactionRef = doc(db, 'transactions', editingTransaction.id);
                     const originalCredit = editingTransaction.credit || 0;
                     const newCredit = dataToSave.credit;
-                    // Calculate the adjustment needed for an existing transaction's credit change
                     const balanceAdjustment = originalCredit - newCredit;
 
-                    transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) }); // Apply adjustment using increment
+                    transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) });
                     transaction.update(transactionRef, { ...dataToSave, lastModifiedAt: serverTimestamp() });
-                } else { // Logic for NEW transactions
+                } else {
                     const newTransactionRef = doc(collection(db, 'transactions'));
-                    // Calculate the new remaining balance on the frontend: current - credit
                     const newRemainingBalance = currentStudentBalance - dataToSave.credit; 
                     transaction.set(newTransactionRef, { 
                         ...dataToSave, 
                         createdBy: user.uid, 
                         createdAt: serverTimestamp(),
-                        newRemainingBalance: newRemainingBalance // Store the calculated new balance in the transaction
+                        newRemainingBalance: newRemainingBalance
                     });
-                    // IMPORTANT: The student's balance is NOT updated directly here for new transactions.
-                    // The Cloud Function (onTransactionCreate) will handle setting the balance using `newRemainingBalance`.
                 }
             });
             setIsFormOpen(false);
@@ -141,7 +151,6 @@ const TransactionsContent: React.FC = () => {
                     const studentRef = doc(db, 'students', transactionData.studentId);
                     const creditToRestore = transactionData.credit || 0;
 
-                    // When deleting, restore the original credit amount to the student's balance
                     dbTransaction.update(studentRef, { remainingBalance: increment(creditToRestore) });
                     dbTransaction.delete(transactionRef);
                 });
@@ -173,6 +182,7 @@ const TransactionsContent: React.FC = () => {
 
         setFormData({ ...initialFormData, sequence: `TR-${Date.now().toString().slice(-6)}`, transactionDate: today, debit: debitAmount });
         setSelectedStudentBalance(null);
+        setSelectedStudentPaid(null);
         setFormError(null);
         setIsFormOpen(true);
     };
@@ -180,7 +190,13 @@ const TransactionsContent: React.FC = () => {
     const handleDoubleClickEdit = (transaction: Transaction) => {
         if (!canEdit) return;
         const student = students.find(s => s.id === transaction.studentId);
-        setSelectedStudentBalance(student ? student.remainingBalance : null);
+        if (student) {
+            setSelectedStudentBalance(student.remainingBalance);
+            setSelectedStudentPaid(student.courseCost - student.remainingBalance);
+        } else {
+            setSelectedStudentBalance(null);
+            setSelectedStudentPaid(null);
+        }
         setEditingTransaction(transaction);
         const { id, createdBy, createdAt, ...data } = transaction;
         setFormData(data);
@@ -196,7 +212,13 @@ const TransactionsContent: React.FC = () => {
     const handleSelectChange = (name: string, value: string) => {
         if (name === 'studentId') {
             const selectedStudent = students.find(s => s.id === value);
-            setSelectedStudentBalance(selectedStudent ? selectedStudent.remainingBalance : null);
+            if (selectedStudent) {
+                setSelectedStudentBalance(selectedStudent.remainingBalance);
+                setSelectedStudentPaid(selectedStudent.courseCost - selectedStudent.remainingBalance);
+            } else {
+                setSelectedStudentBalance(null);
+                setSelectedStudentPaid(null);
+            }
         }
         setFormData(prev => ({ ...prev, [name]: value }));
     };
@@ -229,24 +251,28 @@ const TransactionsContent: React.FC = () => {
                         <table className="min-w-full bg-white text-sm">
                             <thead className="bg-gray-100">
                                 <tr>
-                                    <th className="p-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
-                                    <th className="p-2 text-right">اسم الطالب</th>
-                                    <th className="p-2 text-right">التاريخ</th>
-                                    <th className="p-2 text-right">المحصل</th>
-                                    <th className="p-2 text-right">مدين</th>
-                                    <th className="p-2 text-right">دائن</th>
-                                    {canDelete && <th className="p-2 text-center">إجراءات</th>}
+                                    <th className="px-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
+                                    <th className="px-2 text-right">اسم الطالب</th>
+                                    <th className="px-2 text-right">التاريخ</th>
+                                    <th className="px-2 text-right">مدين</th>
+                                    <th className="px-2 text-right">دائن</th>
+                                    <th className="px-2 text-right">المبلغ المسدد</th>
+                                    <th className="px-2 text-right">المبلغ المتبقي</th>
+                                    {canDelete && <th className="px-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredTransactions.map((t) => (
-                                    <tr key={t.id} className={`border-b cursor-pointer ${selectedIds.includes(t.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} onClick={() => handleRowClick(t.id)} onDoubleClick={() => handleDoubleClickEdit(t)}>
-                                        <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, t.id)}><input type="checkbox" checked={selectedIds.includes(t.id)} readOnly /></td>
-                                        <td className="p-2">{t.studentName}</td><td className="p-2">{t.transactionDate}</td><td className="p-2">{t.collectorName}</td>
-                                        <td className="p-2 text-orange-600">{t.debit > 0 ? t.debit.toLocaleString() : '-'}</td>
-                                        <td className="p-2 text-green-600">{t.credit > 0 ? t.credit.toLocaleString() : '-'}</td>
+                                    <tr key={t.id} className={`border-b cursor-pointer h-4 ${selectedIds.includes(t.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} onClick={() => handleRowClick(t.id)} onDoubleClick={() => handleDoubleClickEdit(t)}>
+                                        <td className="px-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, t.id)}><input type="checkbox" checked={selectedIds.includes(t.id)} readOnly /></td>
+                                        <td className="px-2">{t.studentName}</td>
+                                        <td className="px-2">{t.transactionDate}</td>
+                                        <td className="px-2 text-orange-600">{t.debit > 0 ? t.debit.toLocaleString() : '-'}</td>
+                                        <td className="px-2 text-green-600">{t.credit > 0 ? t.credit.toLocaleString() : '-'}</td>
+                                        <td className="px-2 text-blue-600">{t.totalPaid !== null ? t.totalPaid.toLocaleString() : '-'}</td>
+                                        <td className="px-2 text-red-600">{t.balanceAfter !== null ? t.balanceAfter?.toLocaleString() : '-'}</td>
                                         {canDelete && (
-                                            <td className="p-2 text-center">
+                                            <td className="px-2 text-center">
                                                 <button onClick={(e) => { e.stopPropagation(); handleDelete([t.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
                                             </td>
                                         )}
@@ -260,32 +286,39 @@ const TransactionsContent: React.FC = () => {
 
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-                    <div className="p-6 rounded-xl shadow-2xl w-full max-w-2xl border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-4 border-b pb-3">{editingTransaction ? 'تعديل تحصيل' : 'إضافة تحصيل جديد'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div><label className="text-xs text-gray-600 block mb-1">تسلسل</label><input name="sequence" value={formData.sequence} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required /></div>
-                                <div><label className="text-xs text-gray-600 block mb-1">تاريخ التحصيل</label><input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="w-full p-1.5 text-sm border rounded" /></div>
-                                <div className="md:col-span-2"><label className="text-xs text-gray-600 block mb-1">الطالب</label><SearchableSelect options={students.map(s => ({ value: s.id, label: s.fullName }))} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div>
-                                <div><label className="text-xs text-gray-600 block mb-1">الفرع</label><SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div>
-                                <div><label className="text-xs text-gray-600 block mb-1">المحصل</label><SearchableSelect options={collectors.map(c => ({ value: c.id, label: c.collectorName }))} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" /></div>
-                                <div className="md:col-span-2"><label className="text-xs text-gray-600 block mb-1">طريقة التحصيل</label><select name="collectionMethod" value={formData.collectionMethod} onChange={e => handleSelectChange('collectionMethod', e.target.value)} className="w-full p-1.5 text-sm border rounded bg-white" required><option value="Cash">نقداً</option><option value="Bank Transfer">تحويل بنكي</option><option value="Check">شيك</option></select></div>
-                                <fieldset className="md:col-span-2 border p-3 rounded-lg"><legend className="text-xs font-semibold px-2">الحركة المالية</legend>
-                                    <div className="grid grid-cols-2 gap-4 items-start">
-                                        <div>
-                                            <label className="text-xs text-gray-600 block mb-1">مدين (المبلغ المستحق)</label>
-                                            <input type="text" name="debit" value={formData.debit || ''} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs text-gray-600 block mb-1">دائن (المبلغ المدفوع)</label>
-                                            <input type="text" name="credit" placeholder="0" value={formData.credit || ''} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" />
-                                            {selectedStudentBalance !== null && (<p className="text-xs text-blue-600 mt-1 text-left">الرصيد المتبقي: {selectedStudentBalance.toLocaleString()}</p>)}
-                                        </div>
+                    <div className="p-4 rounded-xl shadow-2xl w-full max-w-xl border bg-white/95" dir="rtl">
+                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3 border-b pb-2">{editingTransaction ? 'تعديل تحصيل' : 'إضافة تحصيل جديد'}</h2>
+                        <form onSubmit={handleFormSubmit} className="space-y-px">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
+                                <input name="sequence" placeholder="تسلسل" value={formData.sequence} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
+                                <input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
+                                <div className="md:col-span-2"><SearchableSelect options={students.map(s => ({ value: s.id, label: s.fullName }))} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div>
+                                <SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" />
+                                <SearchableSelect options={collectors.map(c => ({ value: c.id, label: c.collectorName }))} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" />
+                                <div className="md:col-span-2"><select name="collectionMethod" value={formData.collectionMethod} onChange={e => handleSelectChange('collectionMethod', e.target.value)} className="w-full px-2 py-1 text-sm border bg-white" required><option value="Cash">نقداً</option><option value="Bank Transfer">تحويل بنكي</option><option value="Check">شيك</option></select></div>
+                                
+                                <fieldset className="md:col-span-2 border p-2 rounded-lg mt-2">
+                                    <legend className="text-xs font-semibold px-2">الحركة المالية</legend>
+                                    <div className="grid grid-cols-2 gap-px">
+                                        <input type="text" name="debit" placeholder="مدين (المبلغ المستحق)" value={formData.debit || ''} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" />
+                                        <input type="text" name="credit" placeholder="دائن (المبلغ المدفوع)" value={formData.credit || ''} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" />
                                     </div>
+                                    {selectedStudentBalance !== null && (
+                                        <div className="mt-2 grid grid-cols-2 gap-px bg-gray-200 border border-gray-200 rounded-md overflow-hidden">
+                                            <div className="bg-white p-2 text-center">
+                                                <span className="text-xs text-gray-500 block">المبلغ المسدد</span>
+                                                <span className="font-bold text-blue-600">{selectedStudentPaid?.toLocaleString() || 0}</span>
+                                            </div>
+                                            <div className="bg-white p-2 text-center">
+                                                <span className="text-xs text-gray-500 block">المبلغ المتبقي</span>
+                                                <span className="font-bold text-green-600">{selectedStudentBalance.toLocaleString()}</span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </fieldset>
                             </div>
                             {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mt-2">{formError}</p>}
-                            <div className="flex justify-end space-x-4 space-x-reverse pt-4 mt-4 border-t">
+                            <div className="flex justify-end space-x-4 space-x-reverse pt-2 mt-2 border-t">
                                 <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
                                 <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
                             </div>

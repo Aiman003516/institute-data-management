@@ -73,7 +73,7 @@ const MainPage: React.FC = () => {
                                 {permissions?.students?.view && <NavLink to="/students">الطلاب</NavLink>}
                                 {permissions?.transactions?.view && <NavLink to="/transactions">التحصيلات</NavLink>}
                                 {permissions?.banks?.view && <NavLink to="/banks">البنوك</NavLink>}
-                                {permissions?.reports?.view && <NavLink to="/reports">التقارير</NavLink>} {/* ADD THIS NAVLINK */}
+                                {permissions?.reports?.view && <NavLink to="/reports">التقارير</NavLink>}
                             </nav>
                         </div>
                         <div className="flex items-center gap-4">

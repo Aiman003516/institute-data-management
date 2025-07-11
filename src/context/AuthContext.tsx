@@ -14,7 +14,9 @@ export interface ModulePermissions {
     add: boolean;
     edit: boolean;
     delete: boolean;
-    [key: string]: boolean;
+    bulkAdd?: boolean; // Added for Banks and Students
+    viewReport?: boolean; // Added for Students
+    [key: string]: boolean | undefined; // Allow for optional keys
 }
 
 export interface AppPermissions {
@@ -24,7 +26,7 @@ export interface AppPermissions {
     students: ModulePermissions;
     transactions: ModulePermissions;
     banks: ModulePermissions;
-    reports: { view: boolean; }; // ADDED THIS LINE FOR REPORTS PERMISSION
+    reports: { view: boolean; };
 }
 
 interface AuthContextType {
@@ -54,6 +56,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                         const profile = userDocSnap.data() as UserProfile;
                         setUserProfile(profile);
 
+                        // Fetch permissions based on the user's role
                         if (profile.role) {
                             const permDocRef = doc(db, 'permissions', profile.role);
                             const permDocSnap = await getDoc(permDocRef);
@@ -75,7 +78,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     setPermissions(null);
                 }
             } catch (error: any) {
-                console.error("AuthContext Error: Failed to fetch user data due to permissions.", error);
+                console.error("AuthContext Error: Failed to fetch user data or permissions.", error);
                 setUser(null);
                 setUserProfile(null);
                 setPermissions(null);

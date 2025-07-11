@@ -40,7 +40,6 @@ const initialFormData: Omit<Branch, 'id' | 'createdBy' | 'createdAt'> = {
 };
 
 const BranchesContent: React.FC = () => {
-    // NEW: Get permissions from useAuth
     const { user, userProfile, permissions } = useAuth();
     const [branches, setBranches] = useState<Branch[]>([]);
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -54,13 +53,11 @@ const BranchesContent: React.FC = () => {
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
     const [infoModalMessage, setInfoModalMessage] = useState('');
 
-    // --- NEW: Create permission flags for easier access ---
     const canAdd = permissions?.branches?.add || false;
     const canEdit = permissions?.branches?.edit || false;
     const canDelete = permissions?.branches?.delete || false;
 
     useEffect(() => {
-        // Data fetching remains the same, controlled by user profile role
         if (!user || !userProfile) return;
         setIsDataLoading(true);
 
@@ -83,7 +80,6 @@ const BranchesContent: React.FC = () => {
     }, [user, userProfile]);
 
     const checkReferencesAndDelete = async (ids: string[]) => {
-        // NEW: Permission check
         if (!canDelete) {
             setFormError("You don't have permission to delete branches.");
             return;
@@ -91,6 +87,7 @@ const BranchesContent: React.FC = () => {
 
         setIsLoading(true);
         const referenceChecks = [
+            { collectionName: 'students', fieldName: 'branchId', label: 'الطلاب' },
             { collectionName: 'collectors', fieldName: 'branchId', label: 'المحصلين' },
             { collectionName: 'batches', fieldName: 'branchId', label: 'الدفعات' }
         ];
@@ -124,7 +121,6 @@ const BranchesContent: React.FC = () => {
         e.preventDefault();
         if (!user) return;
 
-        // NEW: Permission check
         if (editingBranch && !canEdit) {
             setFormError("You don't have permission to edit branches.");
             return;
@@ -151,7 +147,6 @@ const BranchesContent: React.FC = () => {
     };
 
     const openAddNewModal = () => {
-        // NEW: Permission check
         if (!canAdd) return;
 
         setEditingBranch(null);
@@ -161,7 +156,6 @@ const BranchesContent: React.FC = () => {
     };
 
     const handleDoubleClickEdit = (branch: Branch) => {
-        // NEW: Permission check
         if (!canEdit) return;
 
         setEditingBranch(branch);
@@ -171,7 +165,17 @@ const BranchesContent: React.FC = () => {
         setIsFormOpen(true);
     };
 
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        let processedValue = value;
+
+        if (name === 'branchName' || name === 'city') {
+            processedValue = value.replace(/[0-9]/g, '');
+        }
+
+        setFormData(prev => ({ ...prev, [name]: processedValue }));
+    };
+    
     const handleCheckboxClick = (e: React.MouseEvent, id: string) => { e.stopPropagation(); setSelectedIds(prev => prev.includes(id) ? prev.filter(pId => pId !== id) : [...prev, id]); };
     const handleRowClick = (id: string) => { setSelectedIds(prev => prev.includes(id) ? prev.filter(pId => pId !== id) : [...prev, id]); };
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => { setSelectedIds(e.target.checked ? branches.map(b => b.id) : []); };
@@ -184,14 +188,12 @@ const BranchesContent: React.FC = () => {
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
                         <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الفروع</h2>
-                        {/* NEW: Conditional rendering based on delete permission */}
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={() => checkReferencesAndDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
                             </button>
                         )}
                     </div>
-                    {/* NEW: Conditional rendering based on add permission */}
                     {canAdd && (
                         <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة فرع</button>
                     )}
@@ -203,13 +205,12 @@ const BranchesContent: React.FC = () => {
                         <table className="min-w-full bg-white text-sm">
                             <thead className="bg-gray-100">
                                 <tr>
-                                    <th className="p-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
-                                    <th className="p-2 text-right">كود الفرع</th>
-                                    <th className="p-2 text-right">اسم الفرع</th>
-                                    <th className="p-2 text-right">المدينة</th>
-                                    <th className="p-2 text-right">العنوان</th>
-                                    {/* NEW: Conditionally render actions header */}
-                                    {canDelete && <th className="p-2 text-center">إجراءات</th>}
+                                    <th className="px-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
+                                    <th className="px-2 text-right">كود الفرع</th>
+                                    <th className="px-2 text-right">اسم الفرع</th>
+                                    <th className="px-2 text-right">المدينة</th>
+                                    <th className="px-2 text-right">العنوان</th>
+                                    {canDelete && <th className="px-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -219,19 +220,17 @@ const BranchesContent: React.FC = () => {
                                     branches.map((branch) => (
                                         <tr 
                                             key={branch.id} 
-                                            className={`border-b cursor-pointer ${selectedIds.includes(branch.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
+                                            className={`border-b cursor-pointer h-4 ${selectedIds.includes(branch.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
                                             onClick={() => handleRowClick(branch.id)} 
-                                            // NEW: Conditionally attach double-click if user can edit
                                             onDoubleClick={() => canEdit && handleDoubleClickEdit(branch)}
                                         >
-                                            <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, branch.id)}><input type="checkbox" checked={selectedIds.includes(branch.id)} readOnly /></td>
-                                            <td className="p-2">{branch.branchCode}</td>
-                                            <td className="p-2">{branch.branchName}</td>
-                                            <td className="p-2">{branch.city}</td>
-                                            <td className="p-2">{branch.address}</td>
-                                            {/* NEW: Conditionally render action cell */}
+                                            <td className="px-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, branch.id)}><input type="checkbox" checked={selectedIds.includes(branch.id)} readOnly /></td>
+                                            <td className="px-2">{branch.branchCode}</td>
+                                            <td className="px-2">{branch.branchName}</td>
+                                            <td className="px-2">{branch.city}</td>
+                                            <td className="px-2">{branch.address}</td>
                                             {canDelete && (
-                                                <td className="p-2 text-center">
+                                                <td className="px-2 text-center">
                                                     <button onClick={(e) => { e.stopPropagation(); checkReferencesAndDelete([branch.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف">
                                                         <DeleteIcon />
                                                     </button>
@@ -249,12 +248,12 @@ const BranchesContent: React.FC = () => {
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
                     <div className="p-4 rounded-xl shadow-2xl w-full max-w-md border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-4">{editingBranch ? 'تعديل فرع' : 'إضافة فرع جديد'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-2">
-                            <input name="branchCode" placeholder="كود الفرع" value={formData.branchCode} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required />
-                            <input name="branchName" placeholder="اسم الفرع" value={formData.branchName} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" required />
-                            <input name="city" placeholder="المدينة" value={formData.city} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" />
-                            <input name="address" placeholder="العنوان" value={formData.address} onChange={handleInputChange} className="w-full p-1.5 text-sm border rounded" />
+                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBranch ? 'تعديل فرع' : 'إضافة فرع جديد'}</h2>
+                        <form onSubmit={handleFormSubmit} className="space-y-px">
+                            <input name="branchCode" placeholder="كود الفرع" value={formData.branchCode} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" required />
+                            <input name="branchName" placeholder="اسم الفرع" value={formData.branchName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" required />
+                            <input name="city" placeholder="المدينة" value={formData.city} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />
+                            <input name="address" placeholder="العنوان" value={formData.address} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />
                             {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
                             <div className="flex justify-end space-x-4 space-x-reverse pt-2">
                                 <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
