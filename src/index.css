@@ -95,3 +95,36 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-polynesian-blue) 50%, transparent);
   }
 }
+
+
+
+@media print {
+  /* First, hide everything on the page by default */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Then, make ONLY the printable area and its content visible */
+  .printable-area, .printable-area * {
+    visibility: visible;
+  }
+
+  /* Position the printable area to take up the whole page */
+  .printable-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Define standard page layout for printing */
+  @page {
+    size: A4;
+    margin: 1.5cm;
+  }
+}

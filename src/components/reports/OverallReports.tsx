@@ -10,6 +10,7 @@ import StudentsByCollectorReport from './StudentsByCollectorReport';
 import GenerateInstallmentsReport from './GenerateInstallmentsReport';
 import StudentStatementReport from './StudentStatementReport';
 
+// Interfaces remain the same...
 interface Student {
     id: string;
     fullName: string;
@@ -18,8 +19,10 @@ interface Student {
     branchId: string;
     createdBy: string;
     courseCost: number;
+    nationalId?: string;
+    phone?: string;
+    enrollmentDate?: string;
 }
-
 interface Transaction {
     id: string;
     studentId: string;
@@ -27,22 +30,20 @@ interface Transaction {
     debit: number;
     credit: number;
 }
-
 interface Collector {
     id: string;
     collectorName: string;
 }
-
 interface Batch {
     id: string;
     sessionName: string;
     courseCost: number;
 }
-
 interface Branch {
     id: string;
     branchName: string;
 }
+
 
 const OverallReports: React.FC = () => {
     const { permissions } = useAuth();
@@ -57,6 +58,7 @@ const OverallReports: React.FC = () => {
 
     const canViewReports = permissions?.reports?.view || false;
 
+    // useEffect and useMemo hooks remain the same...
     useEffect(() => {
         if (!canViewReports) {
             setError("You don't have permission to view reports.");
@@ -101,6 +103,7 @@ const OverallReports: React.FC = () => {
             branchName: branchMap.get(student.branchId) || '-',
         }));
     }, [students, branches]);
+
 
     if (isLoading) {
         return <div className="text-center py-8">جاري تحميل بيانات التقارير...</div>;
@@ -156,7 +159,8 @@ const OverallReports: React.FC = () => {
                     {renderSelectedReport()}
                 </main>
 
-                <aside className="w-64 flex-shrink-0">
+                {/* Added the "no-print" class here to hide the sidebar */}
+                <aside className="w-64 flex-shrink-0 no-print">
                     <div className="bg-white p-4 rounded-lg shadow-sm sticky top-20">
                          <h3 className="text-lg font-bold text-theme-dark-primary mb-4 border-b pb-2">قائمة التقارير</h3>
                          <nav className="flex flex-col gap-2">
