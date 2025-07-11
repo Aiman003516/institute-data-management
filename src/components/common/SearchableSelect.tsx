@@ -8,7 +8,7 @@ interface Option {
 
 interface SearchableSelectProps {
     options: Option[];
-    value: string; // The selected value (ID)
+    value: string;
     onChange: (value: string) => void;
     placeholder?: string;
     disabled?: boolean;
@@ -16,35 +16,50 @@ interface SearchableSelectProps {
 
 const SearchableSelect: React.FC<SearchableSelectProps> = ({ options, value, onChange, placeholder = 'بحث أو اختيار...', disabled = false }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const [inputValue, setInputValue] = useState('');
+    // This state now holds the text for both display and searching
+    const [displayText, setDisplayText] = useState('');
+    // This new state tracks if the user is actively searching
+    const [isSearching, setIsSearching] = useState(false);
     const wrapperRef = useRef<HTMLDivElement>(null);
 
-    // Effect to set the display text when the selected value changes from the parent
+    // When the parent's value changes, update the display text
     useEffect(() => {
         const selectedOption = options.find(option => option.value === value);
-        setInputValue(selectedOption ? selectedOption.label : '');
+        setDisplayText(selectedOption ? selectedOption.label : '');
     }, [value, options]);
 
-    const filteredOptions = inputValue
+    // Filter options based on user input, but show all if not searching
+    const filteredOptions = (isSearching && displayText)
         ? options.filter(option =>
-            option.label.toLowerCase().includes(inputValue.toLowerCase())
+            option.label.toLowerCase().includes(displayText.toLowerCase())
         )
         : options;
 
+    // When an item is selected from the list
     const handleSelect = (option: Option) => {
         onChange(option.value);
-        setInputValue(option.label);
+        setDisplayText(option.label);
+        setIsSearching(false);
         setIsOpen(false);
     };
 
     // When the user types in the input
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setInputValue(e.target.value);
-        if (!isOpen) {
-            setIsOpen(true);
-        }
+        setDisplayText(e.target.value);
+        // If the user is typing, they are searching
+        if (!isSearching) setIsSearching(true);
+        // If the dropdown isn't open, open it
+        if (!isOpen) setIsOpen(true);
     };
     
+    // When the user clicks on the input
+    const handleFocus = () => {
+        if (disabled) return;
+        // When focusing, reset the search to show all options
+        setIsSearching(false);
+        setIsOpen(true);
+    };
+
     // Handle clicks outside the component to close the dropdown
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -52,26 +67,23 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({ options, value, onC
                 setIsOpen(false);
                 // Revert to the selected value's label if the input is invalid
                 const selectedOption = options.find(option => option.value === value);
-                setInputValue(selectedOption ? selectedOption.label : '');
+                setDisplayText(selectedOption ? selectedOption.label : '');
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
+        return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [value, options]);
-
 
     return (
         <div className="relative" ref={wrapperRef}>
             <input
                 type="text"
-                value={inputValue}
+                value={displayText}
                 onChange={handleInputChange}
-                onFocus={() => !disabled && setIsOpen(true)}
+                onFocus={handleFocus}
                 placeholder={placeholder}
                 disabled={disabled}
-                className={`w-full p-1.5 text-sm border rounded bg-white text-right ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                className={`w-full p-2 text-sm border bg-white rounded-lg focus:ring-delft-blue focus:border-delft-blue ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}`}
             />
 
             {isOpen && (

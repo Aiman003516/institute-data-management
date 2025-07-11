@@ -1,7 +1,7 @@
 // src/components/reports/OverallReports.tsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../../firebase';
-import { collection, query, getDocs, where } from 'firebase/firestore';
+import { collection, query, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 
 import AllStudentsReport from './AllStudentsReport';
@@ -14,21 +14,18 @@ import StudentStatementReport from './StudentStatementReport';
 interface Student {
     id: string;
     fullName: string;
-    remainingBalance: number;
     status: 'Active' | 'Inactive';
     branchId: string;
-    createdBy: string;
-    courseCost: number;
     nationalId?: string;
     phone?: string;
     enrollmentDate?: string;
+    remainingBalance: number;
+    createdBy: string;
+    courseCost: number;
 }
-interface Transaction {
+interface Branch {
     id: string;
-    studentId: string;
-    transactionDate: string;
-    debit: number;
-    credit: number;
+    branchName: string;
 }
 interface Collector {
     id: string;
@@ -39,16 +36,11 @@ interface Batch {
     sessionName: string;
     courseCost: number;
 }
-interface Branch {
-    id: string;
-    branchName: string;
-}
-
 
 const OverallReports: React.FC = () => {
+    // State and data fetching hooks remain the same...
     const { permissions } = useAuth();
     const [students, setStudents] = useState<Student[]>([]);
-    const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [collectors, setCollectors] = useState<Collector[]>([]);
     const [batches, setBatches] = useState<Batch[]>([]);
     const [branches, setBranches] = useState<Branch[]>([]);
@@ -58,7 +50,6 @@ const OverallReports: React.FC = () => {
 
     const canViewReports = permissions?.reports?.view || false;
 
-    // useEffect and useMemo hooks remain the same...
     useEffect(() => {
         if (!canViewReports) {
             setError("You don't have permission to view reports.");
@@ -72,9 +63,6 @@ const OverallReports: React.FC = () => {
             try {
                 const studentsSnapshot = await getDocs(collection(db, 'students'));
                 setStudents(studentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Student)));
-
-                const transactionsSnapshot = await getDocs(collection(db, 'transactions'));
-                setTransactions(transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction)));
 
                 const collectorsSnapshot = await getDocs(collection(db, 'collectors'));
                 setCollectors(collectorsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Collector)));
@@ -104,7 +92,6 @@ const OverallReports: React.FC = () => {
         }));
     }, [students, branches]);
 
-
     if (isLoading) {
         return <div className="text-center py-8">جاري تحميل بيانات التقارير...</div>;
     }
@@ -113,6 +100,7 @@ const OverallReports: React.FC = () => {
         return <div className="text-center py-8 text-red-600">خطأ: {error}</div>;
     }
 
+
     const renderSelectedReport = () => {
         switch (selectedReport) {
             case 'allStudents':
@@ -120,21 +108,14 @@ const OverallReports: React.FC = () => {
             case 'studentsByBranch':
                 return <StudentsByBranchReport students={students} branches={branches} />;
             case 'studentsByCollector':
-                return <StudentsByCollectorReport students={students} collectors={collectors} />;
+                // UPDATED: Pass the `branches` prop here as well
+                return <StudentsByCollectorReport students={students} collectors={collectors} branches={branches} />;
             case 'generateInstallments':
                 return <GenerateInstallmentsReport batches={batches} />;
             case 'studentCard':
-                return (
-                    <div className="border p-6 rounded-lg shadow-sm">
-                        <p>هذه الصفحة ستعرض تقرير بطاقة الطالب.</p>
-                    </div>
-                );
+                return <div className="border p-6 rounded-lg shadow-sm"><p>هذه الصفحة ستعرض تقرير بطاقة الطالب.</p></div>;
             case 'fullStudentReport':
-                return (
-                    <div className="border p-6 rounded-lg shadow-sm">
-                        <p>هذه الصفحة ستعرض تقرير الطالب الكامل.</p>
-                    </div>
-                );
+                return <div className="border p-6 rounded-lg shadow-sm"><p>هذه الصفحة ستعرض تقرير الطالب الكامل.</p></div>;
             case 'studentAccountStatement':
                  return <StudentStatementReport students={students} />;
             default:
@@ -154,12 +135,9 @@ const OverallReports: React.FC = () => {
     return (
         <div className="max-w-7xl mx-auto mt-4" dir="rtl">
             <div className="flex flex-row-reverse gap-6">
-                
                 <main className="flex-grow">
                     {renderSelectedReport()}
                 </main>
-
-                {/* Added the "no-print" class here to hide the sidebar */}
                 <aside className="w-64 flex-shrink-0 no-print">
                     <div className="bg-white p-4 rounded-lg shadow-sm sticky top-20">
                          <h3 className="text-lg font-bold text-theme-dark-primary mb-4 border-b pb-2">قائمة التقارير</h3>
@@ -174,7 +152,6 @@ const OverallReports: React.FC = () => {
                          </nav>
                     </div>
                 </aside>
-                
             </div>
         </div>
     );
