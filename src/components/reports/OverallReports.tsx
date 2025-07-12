@@ -77,7 +77,7 @@ const OverallReports: React.FC = () => {
                         branchId: data.branchId || '',
                         nationalId: data.nationalId,
                         phone: data.phone,
-                        enrollmentDate: data.enrollmentDate || '', // Explicitly provide empty string if undefined
+                        enrollmentDate: data.enrollmentDate || '',
                         remainingBalance: data.remainingBalance || 0,
                         createdBy: data.createdBy || '',
                         courseCost: data.courseCost || 0,

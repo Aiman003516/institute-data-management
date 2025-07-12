@@ -1,6 +1,7 @@
 // src/components/reports/StudentCardReport.tsx
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { db } from '../../firebase';
+import { db, functions } from '../../firebase';
+import { httpsCallable } from 'firebase/functions';
 import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore'; // Add orderBy here
 import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
@@ -45,6 +46,7 @@ const PrintIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w
 const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>;
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
+const ProfilePicturePlaceholder = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-gray-400 mx-auto mb-1" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>;
 
 
 interface StudentCardReportProps {
@@ -60,6 +62,8 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
     const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const [isLoadingReport, setIsLoadingReport] = useState(false);
+    const [isExportingPdf, setIsExportingPdf] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false);
 
     const studentOptions = useMemo(() => {
         return [
@@ -129,6 +133,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
 
             return {
                 ...studentData,
+                id: studentDoc.id,
                 batchName: batch?.sessionName || 'N/A',
                 batchSymbol: batch?.batchSymbol || 'N/A',
                 branchName: branch?.branchName || 'N/A',
@@ -164,7 +169,63 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
     };
 
     const handleCloseModal = () => setIsModalOpen(false);
-    const handlePrint = () => window.print();
+
+    const getPdfBlob = async (): Promise<Blob | null> => {
+        if (!selectedStudentId) {
+            alert("Please select a student first.");
+            return null;
+        }
+        try {
+            const generatePdf = httpsCallable(functions, 'generateStudentCardPdf');
+            const result = await generatePdf({ studentId: selectedStudentId });
+            const pdfData = (result.data as any).pdf;
+            const byteCharacters = atob(pdfData);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            return new Blob([byteArray], { type: 'application/pdf' });
+        } catch (error) {
+            console.error("Error calling Cloud Function:", error);
+            alert("Failed to generate PDF. Check the console for more details.");
+            return null;
+        }
+    };
+    
+    const handleExportToPdf = async () => {
+        setIsExportingPdf(true);
+        const blob = await getPdfBlob();
+        if (blob) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Student-Card-${reportStudentData.fullName}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        setIsExportMenuOpen(false);
+        setIsExportingPdf(false);
+    };
+
+    const handlePrint = async () => {
+        setIsPrinting(true);
+        const blob = await getPdfBlob();
+        if (blob) {
+            const pdfUrl = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            iframe.src = pdfUrl;
+            document.body.appendChild(iframe);
+            iframe.onload = () => {
+                setTimeout(() => {
+                    iframe.contentWindow?.focus();
+                    iframe.contentWindow?.print();
+                }, 1);
+            };
+        }
+        setIsPrinting(false);
+    };
 
     const handleExportToExcel = () => {
         if (!reportStudentData) return;
@@ -239,18 +300,22 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
                                             <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
-                                            <button onClick={handlePrint} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><PdfIcon />تصدير PDF</button>
+                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}</button>
                                         </div>
                                     )}
                                 </div>
-                                <button onClick={handlePrint} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs"><PrintIcon />طباعة</button>
+                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}</button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
                         </div>
 
                         <div className="printable-area p-2 overflow-y-auto flex-1">
                             <div className="text-center mb-1">
-                                <img src="http://googleusercontent.com/file_content/0" alt="Company Logo" className="mx-auto h-10 mb-1" />
+                                {userProfile?.photoURL ? (
+                                    <img src={userProfile.photoURL} alt="Profile" className="mx-auto h-10 w-10 mb-1 rounded-full object-cover" />
+                                ) : (
+                                    <ProfilePicturePlaceholder />
+                                )}
                                 <h1 className="text-base font-bold text-delft-blue">بطاقة طالب</h1>
                             </div>
 

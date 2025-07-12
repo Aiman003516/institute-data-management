@@ -27,7 +27,7 @@ const GenerateInstallmentsReport: React.FC<GenerateInstallmentsReportProps> = ({
         setIsLoading(true);
         console.log(`Starting installment generation for batch ID: ${selectedBatchId}`);
         // Placeholder for the actual Cloud Function call or logic
-        alert(`سيتم هنا تنفيذ منطق إنشاء الأقساط للدفعة المحددة.`);
+        alert(`مش وقته الان بعدين نصلحه`);
         setIsLoading(false);
     };
 

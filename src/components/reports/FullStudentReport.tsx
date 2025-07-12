@@ -7,12 +7,12 @@ import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 
-// --- Interfaces (remain the same) ---
+// --- [UPDATED] Interfaces ---
 interface Student { id: string; fullName: string; status: 'Active' | 'Inactive'; branchId: string; nationalId?: string; phone?: string; enrollmentDate: string; remainingBalance: number; createdBy: string; courseCost: number; monthlyInstallment: number; scholarshipAmount?: number; batchId: string; }
 interface Batch { id:string; sessionName:string; batchSymbol:string; courseCost:number; monthlyInstallment:number; sessionDuration:string; }
 interface Branch { id:string; branchName:string; }
 interface Transaction { id:string; studentId:string; transactionDate:string; credit:number; debit:number; collectionMethod:string; description?:string; }
-interface ReportEntry { type:'installment'|'transaction'; date:string; description:string; debit:number; credit:number; cumulativePaidBalance:number; originalId?:string; }
+interface ReportEntry { type:'installment'|'transaction'; date:string; description:string; debit:number; credit:number; runningBalance:number; originalId?:string; }
 
 // --- Icons (remain the same) ---
 const ReportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
@@ -63,7 +63,8 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
             const installmentPaymentDateSetting = settingsDoc.exists() ? (settingsDoc.data().installmentPaymentDate || 1) : 1;
             const courseCost = student.courseCost || 0;
             const sessionDurationMonths = parseInt(batch?.sessionDuration || '0', 10);
-            const installmentSchedule: ReportEntry[] = [];
+            
+            const installmentSchedule: Omit<ReportEntry, 'runningBalance'>[] = [];
             if (sessionDurationMonths > 0 && courseCost > 0) {
                 const enrollmentDate = new Date(student.enrollmentDate);
                 if (!isNaN(enrollmentDate.getTime())) {
@@ -76,16 +77,51 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                             const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
                             installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
                         }
-                        installmentSchedule.push({ type: 'installment', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: installmentAmount, credit: 0, cumulativePaidBalance: 0, });
+                        installmentSchedule.push({ type: 'installment', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: installmentAmount, credit: 0 });
                     }
                 }
             }
-            const studentReportHeader = { fullName: student.fullName, nationalId: student.nationalId || '-', phone: student.phone || '-', branchName: branch?.branchName || 'N/A', courseName: batch?.sessionName || 'N/A', courseCost: courseCost, monthlyInstallment: monthlyDebitSetting, enrollmentDate: student.enrollmentDate, initialRemainingBalance: student.courseCost, totalInstallmentsSummary: `${sessionDurationMonths > 0 ? `${sessionDurationMonths} أقساط (${monthlyDebitSetting.toLocaleString()} شهرياً ${sessionDurationMonths > 1 ? `و${(courseCost - monthlyDebitSetting * (sessionDurationMonths -1)).toLocaleString()} أخيراً` : ''})` : 'غير متوفر'}`, };
-            const allEntries: ReportEntry[] = [ ...installmentSchedule, ...rawTransactions.map(t => ({ type: 'transaction' as 'transaction', date: t.transactionDate, description: t.description || t.collectionMethod, debit: t.debit, credit: t.credit, cumulativePaidBalance: 0, originalId: t.id, })), ].sort((a, b) => { const dateComparison = new Date(a.date).getTime() - new Date(b.date).getTime(); if (dateComparison === 0) { return (a.debit > 0 && b.credit > 0) ? -1 : (a.credit > 0 && b.debit > 0) ? 1 : 0; } return dateComparison; });
-            let currentCumulativePaidBalance = 0;
-            const finalReportEntries = allEntries.map(entry => { currentCumulativePaidBalance += entry.credit; return { ...entry, cumulativePaidBalance: currentCumulativePaidBalance }; });
+
+            const allEntries: Omit<ReportEntry, 'runningBalance'>[] = [ 
+                ...installmentSchedule, 
+                ...rawTransactions.map(t => ({ 
+                    type: 'transaction' as 'transaction', 
+                    date: t.transactionDate, 
+                    description: t.description || t.collectionMethod, 
+                    debit: t.debit || 0, 
+                    credit: t.credit || 0, 
+                    originalId: t.id, 
+                })), 
+            ].sort((a, b) => { 
+                const dateComparison = new Date(a.date).getTime() - new Date(b.date).getTime(); 
+                if (dateComparison === 0) { return (a.debit > 0 && b.credit > 0) ? -1 : (a.credit > 0 && b.debit > 0) ? 1 : 0; } 
+                return dateComparison; 
+            });
+
+            let runningBalance = 0;
+            const finalReportEntries = allEntries.map(entry => { 
+                runningBalance += (entry.debit - entry.credit); 
+                return { ...entry, runningBalance }; 
+            });
+
+            const totalCredit = finalReportEntries.reduce((sum, entry) => sum + entry.credit, 0);
+
+            const studentReportHeader = { 
+                fullName: student.fullName, 
+                nationalId: student.nationalId || '-', 
+                phone: student.phone || '-', 
+                branchName: branch?.branchName || 'N/A', 
+                courseName: batch?.sessionName || 'N/A', 
+                courseCost: courseCost, 
+                enrollmentDate: student.enrollmentDate,
+                totalCredit: totalCredit,
+            };
+
             return { studentInfo: studentReportHeader, reportEntries: finalReportEntries };
-        } catch (error) { console.error("Error fetching full student report data:", error); return null; }
+        } catch (error) { 
+            console.error("Error fetching full student report data:", error); 
+            return null; 
+        }
     };
 
     const handleGenerateReport = async () => {
@@ -154,8 +190,6 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 setTimeout(() => {
                     iframe.contentWindow?.focus();
                     iframe.contentWindow?.print();
-                    // Optional: remove the iframe after a delay
-                    // setTimeout(() => document.body.removeChild(iframe), 1000);
                 }, 1);
             };
         }
@@ -165,7 +199,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
     const handleExportToExcel = () => {
          if (!reportData || !studentInfo) return;
          const dataForExcel: any[][] = [['تقرير الطالب الكامل'], [], ['اسم الطالب:', studentInfo.fullName], ['الهوية الوطنية:', studentInfo.nationalId], [], ['#', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد التراكمي']];
-         reportData.forEach((entry, index) => { dataForExcel.push([ index + 1, entry.date, entry.description, entry.debit > 0 ? entry.debit : '-', entry.credit > 0 ? entry.credit : '-', entry.cumulativePaidBalance, ]); });
+         reportData.forEach((entry, index) => { dataForExcel.push([ index + 1, entry.date, entry.description, entry.debit > 0 ? entry.debit : '-', entry.credit > 0 ? entry.credit : '-', entry.runningBalance, ]); });
          const ws = XLSX.utils.aoa_to_sheet(dataForExcel);
          ws['!view'] = { RTL: true };
          const wb = XLSX.utils.book_new();
@@ -214,7 +248,6 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                             </div>
                         </div>
     
-                        {/* --- CORRECTED: Removed the obsolete ref={printRef} --- */}
                         <div className="printable-area p-4 overflow-y-auto flex-1 custom-scrollbar">
                             <div className="text-center mb-3">
                                 {userProfile?.photoURL ? <img src={userProfile.photoURL} alt="Admin Profile" className="mx-auto h-12 w-12 rounded-full object-cover mb-1" /> : <ProfilePicturePlaceholder />}
@@ -227,12 +260,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                 <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>الفرع:</strong> {studentInfo.branchName}</div>
                                 <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>اسم الكورس:</strong> {studentInfo.courseName}</div>
                                 <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>تكلفة الكورس:</strong> {(studentInfo.courseCost || 0).toLocaleString()}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>القسط الشهري:</strong> {(studentInfo.monthlyInstallment || 0).toLocaleString()}</div>
                                 <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>تاريخ الإلتحاق:</strong> {studentInfo.enrollmentDate}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>الرصيد الابتدائي:</strong> {(studentInfo.initialRemainingBalance || 0).toLocaleString()}</div>
-                                <div className="col-span-2 md:col-span-3 flex justify-between items-center px-1 py-[0.1rem] text-sm font-bold text-polynesian-blue">
-                                    <span>تفاصيل الأقساط:</span> <span>{studentInfo.totalInstallmentsSummary || 'غير متوفر'}</span>
-                                </div>
                             </div>
                             {reportData.length > 0 ? (
                                 <table className="w-full text-[0.65rem] text-right border-collapse border border-gray-300">
@@ -254,15 +282,26 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                                 <td className="border border-gray-300 p-1">{entry.description}</td>
                                                 <td className="border border-gray-300 p-1 text-orange-600">{entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
                                                 <td className="border border-gray-300 p-1 text-green-600">{entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
-                                                <td className="border border-gray-300 p-1 font-semibold">{entry.cumulativePaidBalance.toLocaleString()}</td>
+                                                <td className="border border-gray-300 p-1 font-semibold">{entry.runningBalance.toLocaleString()}</td>
                                             </tr>
                                         ))}
                                     </tbody>
+                                    <tfoot className="bg-gray-200 font-bold text-gray-800">
+                                        <tr>
+                                            <td colSpan={3} className="border border-gray-300 p-1 text-center">الإجمالي</td>
+                                            <td className="border border-gray-300 p-1 text-orange-600">{(studentInfo.courseCost || 0).toLocaleString()}</td>
+                                            <td className="border border-gray-300 p-1 text-green-600">{(studentInfo.totalCredit || 0).toLocaleString()}</td>
+                                            <td className="border border-gray-300 p-1">
+                                                {reportData.length > 0 ? reportData[reportData.length - 1].runningBalance.toLocaleString() : '0'}
+                                            </td>
+                                        </tr>
+                                    </tfoot>
                                 </table>
                             ) : (
                                 <div className="text-center py-6 text-gray-500">
                                     <h3 className="text-sm font-semibold">لا توجد حركات مالية أو أقساط لهذا الطالب.</h3>
                                     <p className="text-xs">الرجاء التأكد من تسجيل الأقساط أو التحصيلات لهذا الطالب.</p>
+
                                 </div>
                             )}
                             <div className="p-2 flex justify-between items-center border-t text-[0.6rem] text-gray-500 mt-4">

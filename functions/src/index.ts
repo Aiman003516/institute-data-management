@@ -10,7 +10,7 @@ import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
 import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
-import { AmiriFont } from "./AmiriFont"; // <-- NEW: Import the local font data
+import { AmiriFont } from "./AmiriFont"; // Import the local font data
 
 // Initialize the Firebase Admin SDK
 admin.initializeApp();
@@ -20,7 +20,84 @@ const db = admin.firestore();
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 
 
-// --- UPDATED: Helper function to generate self-contained HTML for the PDF ---
+// --- COMMON HELPER: Base CSS with embedded Amiri Font ---
+const getBaseCss = () => `
+    <style>
+        @font-face {
+            font-family: 'Amiri';
+            src: url(data:font/truetype;charset=utf-8;base64,${AmiriFont}) format('truetype');
+            font-weight: normal;
+            font-style: normal;
+        }
+        body { 
+            font-family: 'Amiri', sans-serif; 
+            font-size: 10px; 
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        @page { 
+            size: A4; 
+            margin: 1.5cm; 
+        }
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+        }
+        thead, tfoot { 
+            display: table-header-group; 
+        }
+        tr { 
+            page-break-inside: avoid; 
+        }
+        .header { 
+            text-align: center; 
+            margin-bottom: 1rem; 
+        }
+        .header h1 { 
+            font-size: 1.25rem; 
+            font-weight: bold; 
+        }
+        .header h2 { 
+            font-size: 1.125rem; 
+        }
+        .info-section { 
+            display: grid; 
+            grid-template-columns: repeat(2, minmax(0, 1fr)); 
+            gap: 0.25rem 1rem; 
+            background-color: #f9fafb; 
+            padding: 0.5rem; 
+            border-radius: 0.5rem; 
+            margin-bottom: 1rem; 
+            border: 1px solid #e5e7eb; 
+        }
+        .table-header { 
+            background-color: #e5e7eb !important; 
+        }
+        .cell { 
+            border: 1px solid #d1d5db; 
+            padding: 0.25rem; 
+            text-align: right; 
+        }
+        .text-center { 
+            text-align: center; 
+        }
+        .font-semibold { 
+            font-weight: 600; 
+        }
+        .color-orange { 
+            color: #ea580c; 
+        }
+        .color-green { 
+            color: #16a34a; 
+        }
+        .even-row { 
+            background-color: #f9fafb !important; 
+        }
+    </style>
+`;
+
+
+// --- [UPDATED] HELPER for FullStudentReport ---
 const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
     const tableRows = reportData.map((entry, index) => `
         <tr class="even-row">
@@ -29,36 +106,19 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
             <td class="cell">${entry.description}</td>
             <td class="cell color-orange">${entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
             <td class="cell color-green">${entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
-            <td class="cell font-semibold">${entry.cumulativePaidBalance.toLocaleString()}</td>
+            <td class="cell font-semibold">${entry.runningBalance.toLocaleString()}</td>
         </tr>
     `).join('');
-
-    // --- This CSS block now embeds the Amiri font directly using a Base64 string ---
-    const css = `
-        <style>
-            @font-face {
-                font-family: 'Amiri';
-                src: url(data:font/truetype;charset=utf-8;base64,${AmiriFont}) format('truetype');
-                font-weight: normal;
-                font-style: normal;
-            }
-            body { font-family: 'Amiri', sans-serif; font-size: 10px; }
-            @page { size: A4; margin: 1.5cm; }
-            table { width: 100%; border-collapse: collapse; }
-            thead { display: table-header-group; }
-            tr { page-break-inside: avoid; }
-            .header { text-align: center; margin-bottom: 1rem; }
-            .header h1 { font-size: 1.25rem; font-weight: bold; }
-            .header h2 { font-size: 1.125rem; }
-            .info-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 1rem; background-color: #f9fafb; padding: 0.5rem; border-radius: 0.5rem; margin-bottom: 1rem; border: 1px solid #e5e7eb; }
-            .table-header { background-color: #e5e7eb; }
-            .cell { border: 1px solid #d1d5db; padding: 0.25rem; text-align: right; }
-            .text-center { text-align: center; }
-            .font-semibold { font-weight: 600; }
-            .color-orange { color: #ea580c; }
-            .color-green { color: #16a34a; }
-            .even-row { background-color: #f9fafb; }
-        </style>
+    
+    const tableFooter = `
+        <tfoot class="table-header">
+            <tr>
+                <td class="cell font-semibold text-center" colspan="3">الإجمالي</td>
+                <td class="cell font-semibold color-orange">${(studentInfo.courseCost || 0).toLocaleString()}</td>
+                <td class="cell font-semibold color-green">${(studentInfo.totalCredit || 0).toLocaleString()}</td>
+                <td class="cell font-semibold">${(studentInfo.finalBalance || 0).toLocaleString()}</td>
+            </tr>
+        </tfoot>
     `;
 
     return `
@@ -67,7 +127,7 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
         <head>
             <meta charset="UTF-8">
             <title>Student Report</title>
-            ${css}
+            ${getBaseCss()}
         </head>
         <body>
             <div class="header">
@@ -96,6 +156,7 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
                 <tbody>
                     ${tableRows}
                 </tbody>
+                ${tableFooter}
             </table>
         </body>
         </html>
@@ -103,122 +164,323 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
 };
 
 
-// --- PDF GENERATION FUNCTION ---
-export const generateStudentReportPdf = onCall(
-    { timeoutSeconds: 300, memory: "1GiB" },
-    async (request) => {
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "You must be logged in.");
-        }
+// --- HELPER for StudentList Reports (All, ByBranch, ByCollector) ---
+const generateHtmlForStudentList = (title: string, students: any[]) => {
+    const tableRows = students.map((student, index) => `
+        <tr class="even-row">
+            <td class="cell text-center">${index + 1}</td>
+            <td class="cell">${student.fullName || ''}</td>
+            <td class="cell">${student.nationalId || '-'}</td>
+            <td class="cell">${student.phone || '-'}</td>
+            <td class="cell">${student.branchName || '-'}</td>
+            <td class="cell">${student.enrollmentDate || '-'}</td>
+            <td class="cell">${student.status === 'Active' ? 'نشط' : 'متوقف'}</td>
+        </tr>
+    `).join('');
 
-        const studentId = request.data.studentId;
-        if (!studentId) {
-            throw new HttpsError("invalid-argument", "The function must be called with a `studentId`.");
-        }
+    return `
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+            <meta charset="UTF-8">
+            <title>${title}</title>
+            ${getBaseCss()}
+        </head>
+        <body>
+            <div class="header"><h1>${title}</h1></div>
+            <table>
+                <thead class="table-header">
+                    <tr>
+                        <th class="cell text-center">#</th>
+                        <th class="cell">اسم الطالب</th>
+                        <th class="cell">الهوية</th>
+                        <th class="cell">الهاتف</th>
+                        <th class="cell">الفرع</th>
+                        <th class="cell">تاريخ الإلتحاق</th>
+                        <th class="cell">الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>${tableRows}</tbody>
+            </table>
+        </body>
+        </html>
+    `;
+};
 
-        let browser = null; 
 
-        try {
-            const studentDoc = await db.collection('students').doc(studentId).get();
-            if (!studentDoc.exists) throw new HttpsError("not-found", "Student not found.");
-            const student = studentDoc.data()!;
+// --- [UPDATED] HELPER for StudentCard Report ---
+const generateHtmlForStudentCard = (studentData: any, userName: string, userPhotoURL: string | null) => {
+    const cardCss = `
+        <style>
+             body { background-color: #fff; }
+            .card-container {
+                border: 1px solid #ccc;
+                border-radius: 8px;
+                padding: 12px;
+                width: 280px;
+                font-size: 9px;
+            }
+            .card-header { text-align: center; margin-bottom: 8px; }
+            .card-header h1 { font-size: 11px; font-weight: bold; }
+            .profile-img { margin: 0 auto; height: 40px; width: 40px; border-radius: 9999px; object-fit: cover; margin-bottom: 4px; }
+            .card-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 0px 4px;
+                font-size: 8px;
+                border: 1px solid #e5e7eb;
+            }
+            .grid-item {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                background-color: #f9fafb;
+                padding: 2px;
+                border: 1px solid #e5e7eb;
+            }
+            .grid-item strong { color: #333; }
+            .footer {
+                display: flex;
+                justify-content: space-between;
+                margin-top: 8px;
+                font-size: 7px;
+                color: #6b7280;
+                border-top: 1px solid #eee;
+                padding-top: 4px;
+            }
+            .color-green { color: #16a34a; }
+            .color-red { color: #DC3545; }
+        </style>
+    `;
 
-            const batchDoc = student.batchId ? await db.collection('batches').doc(student.batchId).get() : null;
-            const branchDoc = student.branchId ? await db.collection('branches').doc(student.branchId).get() : null;
+    return `
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+            <meta charset="UTF-8">
+            <title>Student Card</title>
+            ${getBaseCss()}
+            ${cardCss}
+        </head>
+        <body>
+            <div class="card-container">
+                <div class="card-header">
+                    ${userPhotoURL ? `<img src="${userPhotoURL}" alt="Profile" class="profile-img" />` : ''}
+                    <h1>بطاقة طالب</h1>
+                </div>
+                <div class="card-grid">
+                    <div class="grid-item"><strong>كود الطالب:</strong><span>${studentData.id?.substring(0, 8).toUpperCase() || 'N/A'}</span></div>
+                    <div class="grid-item"><strong>اسم الطالب:</strong><span>${studentData.fullName || 'N/A'}</span></div>
+                    <div class="grid-item"><strong>رقم الهاتف:</strong><span>${studentData.phone || '-'}</span></div>
+                    <div class="grid-item"><strong>تصنيف الطالب:</strong><span>${studentData.status === 'Active' ? 'مستمر' : 'متوقف'}</span></div>
+                    <div class="grid-item"><strong>الفرع:</strong><span>${studentData.branchName || 'N/A'}</span></div>
+                    <div class="grid-item"><strong>اسم الكورس:</strong><span>${studentData.courseName || 'N/A'}</span></div>
+                    <div class="grid-item"><strong>رمز الدفعة:</strong><span>${studentData.batchSymbol || 'N/A'}</span></div>
+                    <div class="grid-item"><strong>مدة الكورس:</strong><span>${studentData.courseDuration || '-'} أشهر</span></div>
+                    <div class="grid-item"><strong>تكلفة الكورس:</strong><span>${(studentData.courseCost || 0).toLocaleString()}</span></div>
+                    <div class="grid-item"><strong>الأقساط المسددة:</strong><span class="color-green">${(studentData.paidAmount || 0).toLocaleString()}</span></div>
+                    <div class="grid-item"><strong>عدد الأقساط المسددة:</strong><span>${studentData.paidInstallmentsCount || 0}</span></div>
+                    <div class="grid-item"><strong>عدد الأقساط المتأخرة:</strong><span class="color-red">${studentData.overdueInstallmentsCount || 0}</span></div>
+                    <div class="grid-item"><strong>نسبة السداد:</strong><span class="color-green">${(studentData.paidPercentage || '0.00') + '%'}</span></div>
+                    <div class="grid-item"><strong>نسبة التأخير:</strong><span class="color-red">${(studentData.overduePercentage || '0.00') + '%'}</span></div>
+                </div>
+                <div class="footer">
+                    <span>طبع بواسطة: ${userName || 'غير معروف'}</span>
+                    <span>${new Date().toLocaleDateString('ar-EG')} - ${new Date().toLocaleTimeString('ar-EG')}</span>
+                </div>
+            </div>
+        </body>
+        </html>
+    `;
+};
 
-            const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
-            const rawTransactions = transactionsSnapshot.docs.map(doc => doc.data());
-            
-            const settingsDoc = await db.collection('settings').doc('system').get();
-            const monthlyDebitSetting = settingsDoc.exists ? (settingsDoc.data()!.monthlyDebit || 0) : 0;
-            const installmentPaymentDateSetting = settingsDoc.exists ? (settingsDoc.data()!.installmentPaymentDate || 1) : 1;
-            
-            const courseCost = student.courseCost || 0;
-            const sessionDurationMonths = batchDoc?.exists ? parseInt(batchDoc.data()!.sessionDuration || '0', 10) : 0;
 
-            const installmentSchedule: any[] = [];
-            if (sessionDurationMonths > 0 && courseCost > 0) {
-                const enrollmentDate = new Date(student.enrollmentDate);
-                if (!isNaN(enrollmentDate.getTime())) {
-                    for (let i = 0; i < sessionDurationMonths; i++) {
-                        const installmentDate = new Date(enrollmentDate);
-                        installmentDate.setDate(installmentPaymentDateSetting);
-                        installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
-                        let installmentAmount = monthlyDebitSetting;
-                        if (i === sessionDurationMonths - 1) {
-                            const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
-                            installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
-                        }
-                        installmentSchedule.push({
-                            date: installmentDate.toISOString().split('T')[0],
-                            description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`,
-                            debit: installmentAmount,
-                            credit: 0,
-                        });
+// --- COMMON PDF Generation Logic ---
+const generatePdfFromHtml = async (htmlContent: string, landscape = false) => {
+    let browser = null;
+    try {
+        browser = await puppeteer.launch({
+            args: chromium.args,
+            executablePath: await chromium.executablePath(),
+            headless: true,
+        });
+
+        const page = await browser.newPage();
+        await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
+        await page.emulateMediaType('print');
+
+        const pdfBuffer = await page.pdf({
+            format: 'A4',
+            printBackground: true,
+            landscape: landscape,
+        });
+
+        await browser.close();
+        return Buffer.from(pdfBuffer).toString('base64');
+    } catch (error) {
+        logger.error("Error generating PDF:", error);
+        if (browser) await browser.close();
+        throw new HttpsError("internal", "An unexpected error occurred while creating the PDF.");
+    }
+};
+
+// --- [UPDATED] Full Student Report PDF Function ---
+export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError("unauthenticated", "You must be logged in.");
+    }
+    const studentId = request.data.studentId;
+    if (!studentId) {
+        throw new HttpsError("invalid-argument", "The function must be called with a `studentId`.");
+    }
+
+    try {
+        const studentDoc = await db.collection('students').doc(studentId).get();
+        if (!studentDoc.exists) throw new HttpsError("not-found", "Student not found.");
+        const student = studentDoc.data()!;
+
+        const batchDoc = student.batchId ? await db.collection('batches').doc(student.batchId).get() : null;
+        const branchDoc = student.branchId ? await db.collection('branches').doc(student.branchId).get() : null;
+
+        const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
+        const rawTransactions = transactionsSnapshot.docs.map(doc => doc.data());
+
+        const settingsDoc = await db.collection('settings').doc('system').get();
+        const monthlyDebitSetting = settingsDoc.exists ? (settingsDoc.data()!.monthlyDebit || 0) : 0;
+        const installmentPaymentDateSetting = settingsDoc.exists ? (settingsDoc.data()!.installmentPaymentDate || 1) : 1;
+        
+        const courseCost = student.courseCost || 0;
+        const sessionDurationMonths = batchDoc?.exists ? parseInt(batchDoc.data()!.sessionDuration || '0', 10) : 0;
+
+        const installmentSchedule: any[] = [];
+        if (sessionDurationMonths > 0 && courseCost > 0) {
+            const enrollmentDate = new Date(student.enrollmentDate);
+            if (!isNaN(enrollmentDate.getTime())) {
+                for (let i = 0; i < sessionDurationMonths; i++) {
+                    const installmentDate = new Date(enrollmentDate);
+                    installmentDate.setDate(installmentPaymentDateSetting);
+                    installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
+                    let installmentAmount = monthlyDebitSetting;
+                    if (i === sessionDurationMonths - 1) {
+                        const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
+                        installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
                     }
+                    installmentSchedule.push({
+                        date: installmentDate.toISOString().split('T')[0],
+                        description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`,
+                        debit: installmentAmount,
+                        credit: 0,
+                    });
                 }
             }
-
-            const allEntries = [...installmentSchedule, ...rawTransactions].sort((a, b) => {
-                const dateA = new Date(a.transactionDate || a.date).getTime();
-                const dateB = new Date(b.transactionDate || b.date).getTime();
-                return dateA - dateB;
-            });
-
-            let cumulativePaidBalance = 0;
-            const reportData = allEntries.map(entry => {
-                cumulativePaidBalance += (entry.credit || 0);
-                return {
-                    date: entry.transactionDate || entry.date,
-                    description: entry.description || entry.collectionMethod || 'N/A',
-                    debit: entry.debit || 0,
-                    credit: entry.credit || 0,
-                    cumulativePaidBalance
-                };
-            });
-
-            const studentInfo = {
-                fullName: student.fullName || 'N/A',
-                nationalId: student.nationalId || '-',
-                phone: student.phone || '-',
-                branchName: branchDoc?.exists ? branchDoc.data()!.branchName : 'N/A',
-                courseName: batchDoc?.exists ? batchDoc.data()!.sessionName : 'N/A',
-                courseCost: student.courseCost || 0,
-                enrollmentDate: student.enrollmentDate || '-',
-            };
-            
-            const html = generateHtmlForPdf(studentInfo, reportData);
-            
-            browser = await puppeteer.launch({
-                args: chromium.args,
-                executablePath: await chromium.executablePath(),
-                headless: true,
-            });
-
-            const page = await browser.newPage();
-            
-            await page.setContent(html, { waitUntil: 'networkidle0' });
-            
-            await page.emulateMediaType('print');
-            const pdfBuffer = await page.pdf(); 
-            
-            await browser.close();
-
-            const base64Pdf = Buffer.from(pdfBuffer).toString('base64');
-            return { pdf: base64Pdf };
-
-        } catch (error) {
-            logger.error("Error generating PDF:", error);
-            if (browser) {
-                await browser.close();
-            }
-            throw new HttpsError("internal", "An unexpected error occurred while creating the PDF.");
         }
+
+        const allEntries = [...installmentSchedule, ...rawTransactions].sort((a, b) => {
+            const dateA = new Date(a.transactionDate || a.date).getTime();
+            const dateB = new Date(b.transactionDate || b.date).getTime();
+            return dateA - dateB;
+        });
+
+        let runningBalance = 0;
+        const reportData = allEntries.map(entry => {
+            const debit = entry.debit || 0;
+            const credit = entry.credit || 0;
+            runningBalance += (debit - credit);
+            return {
+                date: entry.transactionDate || entry.date,
+                description: entry.description || entry.collectionMethod || 'N/A',
+                debit: debit,
+                credit: credit,
+                runningBalance: runningBalance
+            };
+        });
+
+        const totalCredit = reportData.reduce((sum, entry) => sum + entry.credit, 0);
+        const finalBalance = reportData.length > 0 ? reportData[reportData.length - 1].runningBalance : 0;
+
+        const studentInfo = {
+            fullName: student.fullName || 'N/A',
+            nationalId: student.nationalId || '-',
+            phone: student.phone || '-',
+            branchName: branchDoc?.exists ? branchDoc.data()!.branchName : 'N/A',
+            courseName: batchDoc?.exists ? batchDoc.data()!.sessionName : 'N/A',
+            enrollmentDate: student.enrollmentDate || '-',
+            courseCost: student.courseCost || 0,
+            totalCredit: totalCredit,
+            finalBalance: finalBalance,
+        };
+        
+        const html = generateHtmlForPdf(studentInfo, reportData);
+        const base64Pdf = await generatePdfFromHtml(html);
+        return { pdf: base64Pdf };
+    } catch (error) {
+        logger.error("Error in generateStudentReportPdf:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the full student report PDF.");
     }
-);
+});
 
 
-// --- YOUR EXISTING FUNCTIONS ---
+// --- [NEW] Generic Student List PDF Function ---
+export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+    const { title, students } = request.data;
+    if (!title || !Array.isArray(students)) throw new HttpsError("invalid-argument", "Missing title or students array.");
+
+    const html = generateHtmlForStudentList(title, students);
+    const pdf = await generatePdfFromHtml(html);
+    return { pdf };
+});
+
+// --- [UPDATED] Student Card PDF Function ---
+export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+    const { studentId } = request.data;
+    if (!studentId) throw new HttpsError("invalid-argument", "Missing studentId.");
+
+    try {
+        const studentDoc = await db.collection('students').doc(studentId).get();
+        if (!studentDoc.exists) throw new HttpsError("not-found", "Student not found.");
+        const student = studentDoc.data() as any;
+
+        const batchDoc = student.batchId ? await db.collection('batches').doc(student.batchId).get() : null;
+        const branchDoc = student.branchId ? await db.collection('branches').doc(student.branchId).get() : null;
+
+        const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).get();
+        const totalCredit = transactionsSnapshot.docs.reduce((sum, doc) => sum + (doc.data().credit || 0), 0);
+
+        const effectiveMonthlyInstallment = (student.monthlyInstallment > 0 ? student.monthlyInstallment : 1);
+        const effectiveCourseCost = (student.courseCost > 0 ? student.courseCost : 1);
+
+        const reportStudentData = {
+            ...student,
+            id: studentDoc.id,
+            batchName: batchDoc?.exists ? batchDoc.data()!.sessionName : 'N/A',
+            batchSymbol: batchDoc?.exists ? batchDoc.data()!.batchSymbol : 'N/A',
+            branchName: branchDoc?.exists ? branchDoc.data()!.branchName : 'N/A',
+            courseName: batchDoc?.exists ? batchDoc.data()!.sessionName : 'N/A',
+            courseDuration: batchDoc?.exists ? batchDoc.data()!.sessionDuration : 'N/A',
+            paidAmount: totalCredit,
+            paidInstallmentsCount: Math.floor(totalCredit / effectiveMonthlyInstallment),
+            overdueInstallmentsCount: Math.ceil(student.remainingBalance / effectiveMonthlyInstallment),
+            paidPercentage: ((totalCredit / effectiveCourseCost) * 100).toFixed(2),
+            overduePercentage: ((student.remainingBalance / effectiveCourseCost) * 100).toFixed(2),
+        };
+        
+        const callerDoc = await db.collection('collectors').doc(request.auth.uid).get();
+        const callerName = callerDoc.exists ? callerDoc.data()!.collectorName : "غير معروف";
+        const callerPhotoURL = callerDoc.exists ? callerDoc.data()!.photoURL : null;
+
+        const html = generateHtmlForStudentCard(reportStudentData, callerName, callerPhotoURL);
+        const pdf = await generatePdfFromHtml(html, true); // true for landscape to fit card layout
+        return { pdf };
+    } catch (error) {
+        logger.error("Error in generateStudentCardPdf:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the student card PDF.");
+    }
+});
+
+
+// --- [EXISTING FUNCTIONS] ---
 
 export const createCollectorUser = onCall(async (request) => {
     if (!request.auth) {

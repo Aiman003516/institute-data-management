@@ -2,6 +2,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import SearchableSelect from '../common/SearchableSelect';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../../firebase';
 
 // --- INTERFACES ---
 interface Student {
@@ -37,17 +39,15 @@ const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5
 
 
 const StudentsByCollectorReport: React.FC<StudentsByCollectorReportProps> = ({ students, collectors, branches }) => {
-    // --- STATE MANAGEMENT ---
     const [selectedCollectorId, setSelectedCollectorId] = useState<string>('');
     const [selectedStatus, setSelectedStatus] = useState<'' | 'Active' | 'Inactive'>('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [generationTimestamp, setGenerationTimestamp] = useState<Date | null>(null);
     const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
-
-    // --- REFS ---
     const exportMenuRef = useRef<HTMLDivElement>(null);
+    const [isExportingPdf, setIsExportingPdf] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false);
 
-    // --- MEMOS ---
     const collectorOptions = useMemo(() => {
         return [{ value: '', label: 'جميع المحصلين' }, ...collectors.map(c => ({ value: c.id, label: c.collectorName }))];
     }, [collectors]);
@@ -72,7 +72,6 @@ const StudentsByCollectorReport: React.FC<StudentsByCollectorReportProps> = ({ s
         return `تقرير الطلاب - ${collectorName} (${statusText})`;
     }, [selectedCollectorId, selectedStatus, collectors]);
 
-    // --- EFFECTS ---
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
@@ -83,14 +82,66 @@ const StudentsByCollectorReport: React.FC<StudentsByCollectorReportProps> = ({ s
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    // --- HANDLERS ---
     const handleGenerateReport = () => {
         setGenerationTimestamp(new Date());
         setIsModalOpen(true);
     };
 
     const handleCloseModal = () => setIsModalOpen(false);
-    const handlePrint = () => window.print();
+
+    const getPdfBlob = async (): Promise<Blob | null> => {
+        if (filteredStudents.length === 0) return null;
+        try {
+            const generatePdf = httpsCallable(functions, 'generateStudentListPdf');
+            const result = await generatePdf({ title: reportTitle, students: filteredStudents });
+            const pdfData = (result.data as any).pdf;
+            const byteCharacters = atob(pdfData);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            return new Blob([byteArray], { type: 'application/pdf' });
+        } catch (error) {
+            console.error("Error calling generateStudentListPdf function:", error);
+            alert("Failed to generate PDF.");
+            return null;
+        }
+    };
+
+    const handleExportToPdf = async () => {
+        setIsExportingPdf(true);
+        const blob = await getPdfBlob();
+        if (blob) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = "StudentsByCollectorReport.pdf";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        setIsExportMenuOpen(false);
+        setIsExportingPdf(false);
+    };
+
+    const handlePrint = async () => {
+        setIsPrinting(true);
+        const blob = await getPdfBlob();
+        if (blob) {
+            const pdfUrl = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            iframe.src = pdfUrl;
+            document.body.appendChild(iframe);
+            iframe.onload = () => {
+                setTimeout(() => {
+                    iframe.contentWindow?.focus();
+                    iframe.contentWindow?.print();
+                }, 1);
+            };
+        }
+        setIsPrinting(false);
+    };
 
     const handleExportToExcel = () => {
         const dataForExcel = filteredStudents.map((student, index) => ({
@@ -98,11 +149,10 @@ const StudentsByCollectorReport: React.FC<StudentsByCollectorReportProps> = ({ s
             'اسم الطالب': student.fullName,
             'الهوية': student.nationalId ? `'${student.nationalId}` : '-',
             'الهاتف': student.phone ? `${student.phone}` : '-',
-            'الفرع': student.branchName,
+            'الفرع': (student as any).branchName,
             'تاريخ الإلتحاق': student.enrollmentDate ? `${student.enrollmentDate}` : '-',
             'الحالة': student.status === 'Active' ? 'نشط' : 'متوقف',
         }));
-
         const ws = XLSX.utils.json_to_sheet(dataForExcel);
         ws['!view'] = { RTL: true };
         ws['!cols'] = [ { wch: 5 }, { wch: 25 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 10 } ];
@@ -146,11 +196,11 @@ const StudentsByCollectorReport: React.FC<StudentsByCollectorReportProps> = ({ s
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-md shadow-lg border z-10">
                                             <button onClick={handleExportToExcel} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
-                                            <button onClick={handlePrint} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"><PdfIcon />تصدير PDF</button>
+                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}</button>
                                         </div>
                                     )}
                                 </div>
-                                <button onClick={handlePrint} className="flex items-center gap-2 bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-700 text-sm"><PrintIcon />طباعة</button>
+                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-2 bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-700 text-sm disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}</button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-2xl px-2">&times;</button>
                             </div>
                         </div>

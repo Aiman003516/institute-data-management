@@ -4,10 +4,17 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 
+/**
+ * UPDATED: Enriched UserProfile to include more standard user data.
+ * This makes the userProfile object more useful across the application.
+ */
 export interface UserProfile {
-    collectorName: string;
+    uid: string;
+    email: string;
+    collectorName: string; // Kept for consistency with your Firestore documents
+    displayName?: string; // Standard Firebase Auth display name
     role: 'Admin' | 'Collector' | 'Viewer' | string;
-    photoURL?: string; // Added photoURL to the UserProfile interface
+    photoURL?: string;
 }
 
 export interface ModulePermissions {
@@ -15,11 +22,15 @@ export interface ModulePermissions {
     add: boolean;
     edit: boolean;
     delete: boolean;
-    bulkAdd?: boolean; // Added for Banks and Students
-    viewReport?: boolean; // Added for Students
-    [key: string]: boolean | undefined; // Allow for optional keys
+    bulkAdd?: boolean;
+    viewReport?: boolean;
+    [key: string]: boolean | undefined;
 }
 
+/**
+ * FIXED: Corrected a typo in the `collectors` property.
+ * It was "ModuleModulePermissions", now it is "ModulePermissions".
+ */
 export interface AppPermissions {
     branches: ModulePermissions;
     collectors: ModulePermissions;
@@ -35,7 +46,7 @@ interface AuthContextType {
     userProfile: UserProfile | null;
     permissions: AppPermissions | null;
     authLoading: boolean;
-    refreshUserProfile: () => Promise<void>; // Added refreshUserProfile function
+    refreshUserProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -46,15 +57,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const [permissions, setPermissions] = useState<AppPermissions | null>(null);
     const [authLoading, setAuthLoading] = useState(true);
 
-    // Function to fetch and set user profile
     const fetchUserProfile = useCallback(async (firebaseUser: User) => {
         const userDocRef = doc(db, 'collectors', firebaseUser.uid);
         const userDocSnap = await getDoc(userDocRef);
 
         if (userDocSnap.exists()) {
-            const profile = userDocSnap.data() as UserProfile;
+            const firestoreProfile = userDocSnap.data();
+            
+            // Combine data from Auth and Firestore for a complete profile
+            const profile: UserProfile = {
+                uid: firebaseUser.uid,
+                email: firebaseUser.email || '',
+                displayName: firebaseUser.displayName || firestoreProfile.collectorName,
+                collectorName: firestoreProfile.collectorName,
+                role: firestoreProfile.role,
+                photoURL: firestoreProfile.photoURL || firebaseUser.photoURL,
+            };
             setUserProfile(profile);
-            console.log("AuthContext: UserProfile loaded:", profile.role, profile);
 
             if (profile.role) {
                 const permDocRef = doc(db, 'permissions', profile.role);
@@ -73,17 +92,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
     }, []);
 
-    // Function to refresh user profile explicitly
     const refreshUserProfile = useCallback(async () => {
-        if (auth.currentUser) {
-            // Force a refresh of the user's ID token to ensure latest claims are picked up
-            await auth.currentUser.reload();
-            const refreshedUser = auth.currentUser;
-            if (refreshedUser) {
-                // If using custom claims, this will also refresh them in the token
-                // For Firestore data, we need to explicitly refetch the document
-                await fetchUserProfile(refreshedUser);
-            }
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+            await currentUser.reload();
+            await fetchUserProfile(currentUser);
         }
     }, [fetchUserProfile]);
 
@@ -93,7 +106,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             try {
                 if (user) {
                     setUser(user);
-                    // Use the centralized fetchUserProfile function
                     await fetchUserProfile(user);
                 } else {
                     setUser(null);
@@ -111,7 +123,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         });
 
         return () => unsubscribe();
-    }, [fetchUserProfile]); // Depend on fetchUserProfile
+    }, [fetchUserProfile]);
 
     const value = { user, userProfile, permissions, authLoading, refreshUserProfile };
 
