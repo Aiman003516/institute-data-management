@@ -9,8 +9,10 @@ import StudentsByBranchReport from './StudentsByBranchReport';
 import StudentsByCollectorReport from './StudentsByCollectorReport';
 import GenerateInstallmentsReport from './GenerateInstallmentsReport';
 import StudentStatementReport from './StudentStatementReport';
+import StudentCardReport from './StudentCardReport';
+import FullStudentReport from './FullStudentReport';
 
-// Interfaces remain the same...
+// Consistent Student Interface across all components
 interface Student {
     id: string;
     fullName: string;
@@ -18,10 +20,13 @@ interface Student {
     branchId: string;
     nationalId?: string;
     phone?: string;
-    enrollmentDate?: string;
+    enrollmentDate: string; // Must be string, not string | undefined
     remainingBalance: number;
     createdBy: string;
     courseCost: number;
+    monthlyInstallment: number;
+    scholarshipAmount?: number;
+    batchId: string;
 }
 interface Branch {
     id: string;
@@ -35,10 +40,11 @@ interface Batch {
     id: string;
     sessionName: string;
     courseCost: number;
+    batchSymbol: string;
+    sessionDuration: string;
 }
 
 const OverallReports: React.FC = () => {
-    // State and data fetching hooks remain the same...
     const { permissions } = useAuth();
     const [students, setStudents] = useState<Student[]>([]);
     const [collectors, setCollectors] = useState<Collector[]>([]);
@@ -62,13 +68,36 @@ const OverallReports: React.FC = () => {
             setError(null);
             try {
                 const studentsSnapshot = await getDocs(collection(db, 'students'));
-                setStudents(studentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Student)));
+                setStudents(studentsSnapshot.docs.map(doc => {
+                    const data = doc.data();
+                    return {
+                        id: doc.id,
+                        fullName: data.fullName || 'N/A',
+                        status: data.status || 'Inactive',
+                        branchId: data.branchId || '',
+                        nationalId: data.nationalId,
+                        phone: data.phone,
+                        enrollmentDate: data.enrollmentDate || '', // Explicitly provide empty string if undefined
+                        remainingBalance: data.remainingBalance || 0,
+                        createdBy: data.createdBy || '',
+                        courseCost: data.courseCost || 0,
+                        monthlyInstallment: data.monthlyInstallment || 0,
+                        scholarshipAmount: data.scholarshipAmount,
+                        batchId: data.batchId || '',
+                    } as Student;
+                }));
 
                 const collectorsSnapshot = await getDocs(collection(db, 'collectors'));
                 setCollectors(collectorsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Collector)));
 
                 const batchesSnapshot = await getDocs(collection(db, 'batches'));
-                setBatches(batchesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Batch)));
+                setBatches(batchesSnapshot.docs.map(doc => ({
+                    id: doc.id,
+                    sessionName: doc.data().sessionName || 'N/A',
+                    courseCost: doc.data().courseCost || 0,
+                    batchSymbol: doc.data().batchSymbol || '',
+                    sessionDuration: doc.data().sessionDuration || '',
+                } as Batch)));
 
                 const branchesSnapshot = await getDocs(collection(db, 'branches'));
                 setBranches(branchesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Branch)));
@@ -108,21 +137,20 @@ const OverallReports: React.FC = () => {
             case 'studentsByBranch':
                 return <StudentsByBranchReport students={students} branches={branches} />;
             case 'studentsByCollector':
-                // UPDATED: Pass the `branches` prop here as well
                 return <StudentsByCollectorReport students={students} collectors={collectors} branches={branches} />;
             case 'generateInstallments':
                 return <GenerateInstallmentsReport batches={batches} />;
             case 'studentCard':
-                return <div className="border p-6 rounded-lg shadow-sm"><p>هذه الصفحة ستعرض تقرير بطاقة الطالب.</p></div>;
+                return <StudentCardReport students={students} />;
             case 'fullStudentReport':
-                return <div className="border p-6 rounded-lg shadow-sm"><p>هذه الصفحة ستعرض تقرير الطالب الكامل.</p></div>;
+                return <FullStudentReport students={students} />;
             case 'studentAccountStatement':
                  return <StudentStatementReport students={students} />;
             default:
                 return <p className="text-center py-8 text-gray-500">الرجاء اختيار تقرير لعرضه.</p>;
         }
     };
-    
+
     const NavButton: React.FC<{ reportKey: string; children: React.ReactNode }> = ({ reportKey, children }) => (
         <button
             onClick={() => setSelectedReport(reportKey)}

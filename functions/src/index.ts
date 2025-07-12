@@ -73,6 +73,13 @@ export const createCollectorUser = onCall(async (request) => {
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
 
+        // After creating the user and their Firestore profile,
+        // trigger the custom claim update for this new user.
+        // This is important to ensure their token reflects the role immediately.
+        await admin.auth().setCustomUserClaims(userRecord.uid, { admin: role === 'Admin' });
+        logger.info(`Custom claim 'admin' set to ${role === 'Admin'} for user ${userRecord.uid}`);
+
+
         return { success: true, message: "User created successfully! Please set their permissions.", uid: userRecord.uid };
 
     } catch (error: any) {
@@ -82,6 +89,48 @@ export const createCollectorUser = onCall(async (request) => {
         logger.error("Error creating user:", error);
         throw new HttpsError("internal", "An unexpected error occurred while creating the user.");
     }
+});
+
+/**
+ * Cloud Function to set custom claims on a user's Firebase Auth token
+ * when their 'role' field in the 'collectors' Firestore document changes.
+ */
+export const onCollectorRoleChange = onDocumentUpdated("collectors/{collectorId}", async (event) => {
+    if (!event.data) {
+        logger.info("No data in event for collector update. Skipping custom claim update.");
+        return null;
+    }
+
+    const collectorId = event.params.collectorId;
+    const beforeData = event.data.before.data();
+    const afterData = event.data.after.data();
+
+    // Check if the role actually changed
+    if (beforeData.role === afterData.role) {
+        logger.info(`Collector ${collectorId} role did not change. Skipping custom claim update.`);
+        return null;
+    }
+
+    const newRole = afterData.role;
+    const isAdmin = newRole === 'Admin';
+
+    try {
+        // Set the custom claim 'admin' based on the new role
+        await admin.auth().setCustomUserClaims(collectorId, { admin: isAdmin });
+        logger.info(`Custom claim 'admin' set to ${isAdmin} for collector ${collectorId}.`);
+
+        // Force token refresh for the user. This is crucial for the client
+        // to pick up the new claims without re-authenticating.
+        // Note: This does NOT log out the user, but invalidates their current token
+        // so the next time they make an authenticated request, a new token with
+        // updated claims is issued.
+        await admin.auth().revokeRefreshTokens(collectorId);
+        logger.info(`Refresh tokens revoked for collector ${collectorId} to force claim propagation.`);
+
+    } catch (error) {
+        logger.error(`Failed to set custom claims or revoke refresh tokens for collector ${collectorId}:`, error);
+    }
+    return null;
 });
 
 

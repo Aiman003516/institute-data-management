@@ -1,7 +1,7 @@
 // src/components/reports/StudentStatementReport.tsx
 import React, { useState, useMemo } from 'react';
 import SearchableSelect from '../common/SearchableSelect';
-import StudentReportModal from './StudentReportModal';
+import StudentReportModal from './StudentTransactionsModal';
 
 // Define the necessary fields for a student in this context
 interface Student {

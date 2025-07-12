@@ -1,9 +1,10 @@
 // src/pages/SettingsPage.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth, type AppPermissions, type UserProfile } from '../context/AuthContext';
-import {type User, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
-import { db } from '../firebase';
+import { type User, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from 'firebase/auth';
+import { db, storage } from '../firebase';
 import { collection, doc, getDocs, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import SearchableSelect from '../components/common/SearchableSelect';
 
 // --- Interfaces ---
@@ -16,7 +17,7 @@ const defaultEmptyPermissions: AppPermissions = {
     collectors: { view: false, add: false, edit: false, delete: false },
     batches: { view: false, add: false, edit: false, delete: false },
     students: { view: false, add: false, edit: false, delete: false, bulkAdd: false, viewReport: false },
-    transactions: { view: false, add: false, edit: false, delete: false },
+    transactions: { view: false, add: false, edit: false, delete: false }, // Corrected 'false' to 'delete'
     banks: { view: false, add: false, edit: false, delete: false, bulkAdd: false },
     reports: { view: false },
 };
@@ -29,11 +30,14 @@ const UsersIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h
 const ShieldIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>;
 const SaveIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>;
 
-// --- Refactored Sub-Components ---
-const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null }> = ({ user, userProfile }) => (
+const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null; userPhotoURL: string | null }> = ({ user, userProfile, userPhotoURL }) => (
     <div className="bg-white p-6 rounded-xl shadow-lg border text-center sticky top-24">
-        <div className="w-32 h-32 bg-gray-200 rounded-full flex items-center justify-center mb-4 mx-auto">
-            <UserIcon />
+        <div className="w-32 h-32 bg-gray-200 rounded-full flex items-center justify-center mb-4 mx-auto overflow-hidden">
+            {userPhotoURL ? (
+                <img src={userPhotoURL} alt="Profile" className="w-full h-full object-cover rounded-full" />
+            ) : (
+                <UserIcon />
+            )}
         </div>
         <h2 className="text-xl font-bold text-theme-dark-primary">{userProfile?.collectorName || '...'}</h2>
         <p className="text-sm text-gray-500">{user?.email || '...'}</p>
@@ -45,11 +49,19 @@ const ProfileUpdateCard: React.FC<{
     user: User | null;
     displayName: string; setDisplayName: (val: string) => void;
     handleProfileUpdate: (e: React.FormEvent) => void;
+    handleImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
     isLoading: boolean;
-}> = ({ user, displayName, setDisplayName, handleProfileUpdate, isLoading }) => (
+    isAdmin: boolean;
+    profileMessage: { type: 'success' | 'error'; text: string } | null;
+}> = ({ user, displayName, setDisplayName, handleProfileUpdate, handleImageUpload, isLoading, isAdmin, profileMessage }) => (
     <div className="bg-white p-6 rounded-xl shadow-lg border">
         <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><ProfileIcon /> تحديث الملف الشخصي</h3>
         <form onSubmit={handleProfileUpdate} className="space-y-4 max-w-md mx-auto">
+            {profileMessage && (
+                <div className={`p-2 text-sm rounded-lg ${profileMessage.type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                    {profileMessage.text}
+                </div>
+            )}
             <div>
                 <label htmlFor="displayName" className="block text-sm font-medium text-gray-600">الاسم المعروض</label>
                 <input id="displayName" type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-delft-blue focus:border-delft-blue sm:text-sm" required />
@@ -58,9 +70,28 @@ const ProfileUpdateCard: React.FC<{
                 <label htmlFor="email" className="block text-sm font-medium text-gray-600">البريد الإلكتروني</label>
                 <input id="email" type="email" value={user?.email || ''} className="mt-1 block w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-md shadow-sm sm:text-sm" disabled />
             </div>
+            {isAdmin && user && (
+                <div>
+                    <label htmlFor="profileImageUpload" className="block text-sm font-medium text-gray-600 mb-1">تغيير صورة الملف الشخصي</label>
+                    <input
+                        id="profileImageUpload"
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className="block w-full text-sm text-gray-700
+                                file:mr-4 file:py-2 file:px-4
+                                file:rounded-md file:border-0
+                                file:text-sm file:font-semibold
+                                file:bg-delft-blue file:text-white
+                                hover:file:bg-polynesian-blue cursor-pointer"
+                        disabled={isLoading}
+                    />
+                    <p className="text-xs text-gray-500 mt-1">الحد الأقصى للحجم: 10 ميغابايت. صيغ الصور المدعومة.</p>
+                </div>
+            )}
             <div className="text-left">
                 <button type="submit" disabled={isLoading} className="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-delft-blue hover:bg-polynesian-blue disabled:bg-gray-400">
-                    {isLoading ? 'جاري الحفظ...' : 'حفظ الاسم'}
+                    {isLoading ? 'جاري الحفظ...' : 'حفظ التغييرات'}
                 </button>
             </div>
         </form>
@@ -91,6 +122,7 @@ const ChangePasswordCard: React.FC<{
 
 const AdminPanel: React.FC<{
     monthlyDebit: number; setMonthlyDebit: (val: number) => void;
+    installmentPaymentDate: number; setInstallmentPaymentDate: (val: number) => void;
     sysSettingsError: string | null; sysSettingsSuccess: string | null;
     isSysSettingsLoading: boolean; handleSaveSystemSettings: () => void;
     collectors: CollectorInfo[]; selectedCollectorId: string;
@@ -105,7 +137,8 @@ const AdminPanel: React.FC<{
     permError: string | null; permSuccess: string | null;
     handleSavePermissions: () => void;
 }> = ({
-    monthlyDebit, setMonthlyDebit, sysSettingsError, sysSettingsSuccess, isSysSettingsLoading, handleSaveSystemSettings,
+    monthlyDebit, setMonthlyDebit, installmentPaymentDate, setInstallmentPaymentDate,
+    sysSettingsError, sysSettingsSuccess, isSysSettingsLoading, handleSaveSystemSettings,
     collectors, selectedCollectorId, setSelectedCollectorId, selectedCollectorRole, setSelectedCollectorRole,
     availableRoles, roleAssignmentError, roleAssignmentSuccess, isRoleAssignmentLoading, handleAssignRole,
     permissionsData, selectedRole, setSelectedRole, isPermLoading, selectedRolePermissions, handlePermissionChange,
@@ -119,6 +152,23 @@ const AdminPanel: React.FC<{
                     <div>
                         <label htmlFor="monthlyDebit" className="block text-sm font-medium text-gray-700 mb-1">القسط الشهري الافتراضي (مدين)</label>
                         <input type="number" id="monthlyDebit" value={monthlyDebit || ''} onChange={(e) => setMonthlyDebit(Number(e.target.value))} className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue" placeholder="مثال: 1000" />
+                    </div>
+                    <div>
+                        <label htmlFor="installmentPaymentDate" className="block text-sm font-medium text-gray-700 mb-1">يوم استحقاق الأقساط الشهرية</label>
+                        <input
+                            type="number"
+                            id="installmentPaymentDate"
+                            value={installmentPaymentDate || ''}
+                            onChange={(e) => {
+                                const value = Math.max(1, Math.min(31, Number(e.target.value)));
+                                setInstallmentPaymentDate(value);
+                            }}
+                            className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue"
+                            placeholder="مثال: 5 (اليوم الخامس من كل شهر)"
+                            min="1"
+                            max="31"
+                        />
+                         <p className="text-xs text-gray-500 mt-1">القيمة يجب أن تكون بين 1 و 31 (مثال: 5 لليوم الخامس من كل شهر).</p>
                     </div>
                     {sysSettingsError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{sysSettingsError}</p>}
                     {sysSettingsSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md">{sysSettingsSuccess}</p>}
@@ -208,10 +258,15 @@ const AdminPanel: React.FC<{
 );
 
 const SettingsPage: React.FC = () => {
-    const { user, userProfile } = useAuth();
+    const { user, userProfile, refreshUserProfile } = useAuth(); // Destructure refreshUserProfile
+    console.log("SettingsPage: user:", user);
+    console.log("SettingsPage: userProfile:", userProfile);
+    console.log("SettingsPage: isAdmin check:", userProfile?.role === 'Admin');
+
     const [displayName, setDisplayName] = useState(userProfile?.collectorName || '');
     const [isProfileLoading, setIsProfileLoading] = useState(false);
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -224,6 +279,7 @@ const SettingsPage: React.FC = () => {
     const [permError, setPermError] = useState<string | null>(null);
     const [permSuccess, setPermSuccess] = useState<string | null>(null);
     const [monthlyDebit, setMonthlyDebit] = useState<number>(0);
+    const [installmentPaymentDate, setInstallmentPaymentDate] = useState<number>(1);
     const [isSysSettingsLoading, setIsSysSettingsLoading] = useState(false);
     const [sysSettingsSuccess, setSysSettingsSuccess] = useState<string | null>(null);
     const [sysSettingsError, setSysSettingsError] = useState<string | null>(null);
@@ -267,7 +323,10 @@ const SettingsPage: React.FC = () => {
         try {
             const settingsRef = doc(db, 'settings', 'system');
             const settingsSnap = await getDoc(settingsRef);
-            if (settingsSnap.exists()) { setMonthlyDebit(settingsSnap.data().monthlyDebit || 0); }
+            if (settingsSnap.exists()) {
+                setMonthlyDebit(settingsSnap.data().monthlyDebit || 0);
+                setInstallmentPaymentDate(settingsSnap.data().installmentPaymentDate || 1);
+            }
         } catch (error) { console.error("Error fetching system settings:", error); setSysSettingsError("Failed to load system settings.");
         } finally { setIsSysSettingsLoading(false); }
     }, [userProfile?.role]);
@@ -278,7 +337,7 @@ const SettingsPage: React.FC = () => {
         try {
             const collectorsSnapshot = await getDocs(collection(db, 'collectors'));
             const allCollectors = collectorsSnapshot.docs.map(doc => ({ id: doc.id, collectorName: doc.data().collectorName, email: doc.data().email, role: doc.data().role, })) as CollectorInfo[];
-            setCollectors(allCollectors); 
+            setCollectors(allCollectors);
         } catch (error) { console.error("Error fetching collectors:", error); setRoleAssignmentError("Failed to load collectors for role assignment.");
         } finally { setIsRoleAssignmentLoading(false); }
     }, [userProfile?.role]);
@@ -295,7 +354,7 @@ const SettingsPage: React.FC = () => {
         const currentCollector = collectors.find(c => c.id === selectedCollectorId);
         setSelectedCollectorRole(currentCollector ? currentCollector.role : '');
     }, [selectedCollectorId, collectors]);
-    
+
     const handleProfileUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
         setProfileMessage(null);
@@ -308,8 +367,58 @@ const SettingsPage: React.FC = () => {
                     await updateDoc(userDocRef, { collectorName: displayName });
                 }
                 setProfileMessage({ type: 'success', text: 'تم تحديث الاسم بنجاح.' });
-            } catch (error: any) { setProfileMessage({ type: 'error', text: `فشل تحديث الملف الشخصي: ${error.message}` }); 
+            } catch (error: any) { setProfileMessage({ type: 'error', text: `فشل تحديث الملف الشخصي: ${error.message}` });
             } finally { setIsProfileLoading(false); }
+        }
+    };
+
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        setProfileMessage(null); // Clear any general profile messages
+        
+        if (!user || !userProfile || userProfile.role !== 'Admin') {
+            setProfileMessage({ type: 'error', text: "ليس لديك صلاحية لرفع الصور." });
+            return;
+        }
+
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+        if (file.size > MAX_FILE_SIZE_BYTES) {
+            setProfileMessage({ type: 'error', text: `حجم الصورة يتجاوز الحد المسموح به (${MAX_FILE_SIZE_BYTES / (1024 * 1024)} ميغابايت).` });
+            return;
+        }
+
+        setIsProfileLoading(true);
+
+        try {
+            const imageRef = ref(storage, `profile_images/${user.uid}/profile.jpg`);
+            await uploadBytes(imageRef, file);
+            const photoURL = await getDownloadURL(imageRef);
+
+            if (user.photoURL !== photoURL) {
+                await updateProfile(user, { photoURL });
+            }
+
+            const userDocRef = doc(db, 'collectors', user.uid);
+            await updateDoc(userDocRef, { photoURL: photoURL });
+            
+            // Crucial: Call refreshUserProfile to update the AuthContext state
+            await refreshUserProfile(); 
+
+            setProfileMessage({ type: 'success', text: 'تم رفع صورة الملف الشخصي بنجاح!' });
+        } catch (error: any) {
+            console.error("Error uploading image:", error);
+            if (error.code === 'storage/unauthorized') {
+                setProfileMessage({ type: 'error', text: "صلاحيات الرفع غير كافية. تأكد أنك مسؤول ولديك القواعد الصحيحة." });
+            } else if (error.code === 'storage/canceled') {
+                setProfileMessage({ type: 'error', text: "تم إلغاء الرفع." });
+            } else {
+                setProfileMessage({ type: 'error', text: `فشل رفع الصورة: ${error.message}` });
+            }
+        } finally {
+            setIsProfileLoading(false);
+            e.target.value = '';
         }
     };
 
@@ -320,7 +429,7 @@ const SettingsPage: React.FC = () => {
         if (newPassword !== confirmPassword) { setPwdError("كلمات المرور غير متطابقة."); return; }
         if (newPassword.length < 6) { setPwdError("يجب أن تكون كلمة المرور 6 أحرف على الأقل."); return; }
         if (!user || !user.email) { setPwdError("يجب أن تكون مسجلاً للدخول."); return; }
-        
+
         setIsPwdLoading(true);
         const credential = EmailAuthProvider.credential(user.email, currentPassword);
         try {
@@ -352,7 +461,7 @@ const SettingsPage: React.FC = () => {
             })
         );
     };
-    
+
     const handleSavePermissions = async () => {
         if (!selectedRole) { setPermError("No role selected."); return; }
         const roleDataToSave = permissionsData.find(p => p.id === selectedRole);
@@ -374,9 +483,19 @@ const SettingsPage: React.FC = () => {
         setIsSysSettingsLoading(true);
         setSysSettingsSuccess(null);
         setSysSettingsError(null);
+
+        if (installmentPaymentDate < 1 || installmentPaymentDate > 31) {
+            setSysSettingsError("يوم استحقاق الأقساط يجب أن يكون بين 1 و 31.");
+            setIsSysSettingsLoading(false);
+            return;
+        }
+
         try {
             const settingsRef = doc(db, 'settings', 'system');
-            await setDoc(settingsRef, { monthlyDebit: Number(monthlyDebit) }, { merge: true });
+            await setDoc(settingsRef, {
+                monthlyDebit: Number(monthlyDebit),
+                installmentPaymentDate: Number(installmentPaymentDate)
+            }, { merge: true });
             setSysSettingsSuccess("System settings saved successfully!");
             setTimeout(() => setSysSettingsSuccess(null), 3000);
         } catch (error) { console.error("Error saving system settings:", error); setSysSettingsError("Failed to save settings.");
@@ -398,31 +517,28 @@ const SettingsPage: React.FC = () => {
         } catch (error) { console.error("Error assigning role:", error); setRoleAssignmentError("Failed to assign role.");
         } finally { setIsRoleAssignmentLoading(false); }
     };
-    
+
     const selectedRolePermissions = permissionsData.find(p => p.id === selectedRole)?.permissions;
 
     return (
         <div className="max-w-7xl mx-auto mt-4 p-4" dir="rtl">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1">
-                    <ProfileCard user={user} userProfile={userProfile} />
+                    <ProfileCard user={user} userProfile={userProfile} userPhotoURL={userProfile?.photoURL || user?.photoURL || null} />
                 </div>
                 <div className="lg:col-span-2 space-y-8">
-                    {profileMessage && (
-                        <div className={`p-4 text-sm rounded-lg ${profileMessage.type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {profileMessage.text}
-                        </div>
-                    )}
-                    
-                    <ProfileUpdateCard 
+                    <ProfileUpdateCard
                         user={user}
                         displayName={displayName}
                         setDisplayName={setDisplayName}
                         handleProfileUpdate={handleProfileUpdate}
+                        handleImageUpload={handleImageUpload}
                         isLoading={isProfileLoading}
+                        isAdmin={userProfile?.role === 'Admin'}
+                        profileMessage={profileMessage}
                     />
 
-                    <ChangePasswordCard 
+                    <ChangePasswordCard
                         currentPassword={currentPassword} setCurrentPassword={setCurrentPassword}
                         newPassword={newPassword} setNewPassword={setNewPassword}
                         confirmPassword={confirmPassword} setConfirmPassword={setConfirmPassword}
@@ -434,6 +550,7 @@ const SettingsPage: React.FC = () => {
                     {userProfile?.role === 'Admin' && (
                         <AdminPanel
                             monthlyDebit={monthlyDebit} setMonthlyDebit={setMonthlyDebit}
+                            installmentPaymentDate={installmentPaymentDate} setInstallmentPaymentDate={setInstallmentPaymentDate}
                             sysSettingsError={sysSettingsError} sysSettingsSuccess={sysSettingsSuccess}
                             isSysSettingsLoading={isSysSettingsLoading} handleSaveSystemSettings={handleSaveSystemSettings}
                             collectors={collectors} selectedCollectorId={selectedCollectorId} setSelectedCollectorId={setSelectedCollectorId}

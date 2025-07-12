@@ -20,7 +20,8 @@ const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" heig
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 
 interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; newRemainingBalance?: number; }
-interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; }
+// Updated StudentFinancialInfo to include branchId and createdBy
+interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; branchId: string; createdBy: string; } 
 interface CollectorInfo { id: string; collectorName: string; }
 interface BranchInfo { id: string; branchName: string; }
 
@@ -56,7 +57,16 @@ const TransactionsContent: React.FC = () => {
         if (!user) return;
         const commonQuery = (col: string) => query(collection(db, col));
         
-        const unsubStudents = onSnapshot(commonQuery('students'), snap => setStudents(snap.docs.map(d => ({ id: d.id, ...d.data() } as StudentFinancialInfo))));
+        // Fetch students with branchId and createdBy (collectorId)
+        const unsubStudents = onSnapshot(commonQuery('students'), snap => setStudents(snap.docs.map(d => ({ 
+            id: d.id, 
+            fullName: d.data().fullName, 
+            remainingBalance: d.data().remainingBalance, 
+            courseCost: d.data().courseCost,
+            branchId: d.data().branchId, // Included branchId
+            createdBy: d.data().createdBy, // Included createdBy (collectorId)
+        } as StudentFinancialInfo))));
+
         const unsubCollectors = onSnapshot(commonQuery('collectors'), snap => setCollectors(snap.docs.map(d => ({ id: d.id, collectorName: d.data().collectorName }))));
         const unsubBranches = onSnapshot(commonQuery('branches'), snap => setBranches(snap.docs.map(d => ({ id: d.id, branchName: d.data().branchName }))));
         const unsubTransactions = onSnapshot(query(collection(db, 'transactions'), where("createdBy", "==", user.uid)), snap => {
@@ -215,9 +225,24 @@ const TransactionsContent: React.FC = () => {
             if (selectedStudent) {
                 setSelectedStudentBalance(selectedStudent.remainingBalance);
                 setSelectedStudentPaid(selectedStudent.courseCost - selectedStudent.remainingBalance);
+                // Automatically set branchId and collectorId based on selected student
+                setFormData(prev => ({
+                    ...prev,
+                    studentId: value,
+                    branchId: selectedStudent.branchId || '', // Populate branch ID
+                    collectorId: selectedStudent.createdBy || '', // Populate collector ID (createdBy from student)
+                }));
+                return; // Exit to prevent overwriting by the generic setFormData below
             } else {
                 setSelectedStudentBalance(null);
                 setSelectedStudentPaid(null);
+                setFormData(prev => ({ // Clear related fields if student not found
+                    ...prev,
+                    studentId: value,
+                    branchId: '',
+                    collectorId: '',
+                }));
+                return;
             }
         }
         setFormData(prev => ({ ...prev, [name]: value }));
@@ -227,6 +252,12 @@ const TransactionsContent: React.FC = () => {
     const handleRowClick = (id: string) => { setSelectedIds(prev => prev.includes(id) ? prev.filter(pId => pId !== id) : [...prev, id]); };
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => { setSelectedIds(e.target.checked ? transactions.map(t => t.id) : []); };
     const isAllSelected = transactions.length > 0 && selectedIds.length === transactions.length;
+
+    // Prepare options for SearchableSelect
+    const studentOptions = useMemo(() => students.map(s => ({ value: s.id, label: s.fullName })), [students]);
+    const branchOptions = useMemo(() => branches.map(b => ({ value: b.id, label: b.branchName })), [branches]);
+    const collectorOptions = useMemo(() => collectors.map(c => ({ value: c.id, label: c.collectorName })), [collectors]);
+
 
     return (
         <div className="h-full" dir="rtl">
@@ -292,9 +323,28 @@ const TransactionsContent: React.FC = () => {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
                                 <input name="sequence" placeholder="تسلسل" value={formData.sequence} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
                                 <input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
-                                <div className="md:col-span-2"><SearchableSelect options={students.map(s => ({ value: s.id, label: s.fullName }))} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div>
-                                <SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" />
-                                <SearchableSelect options={collectors.map(c => ({ value: c.id, label: c.collectorName }))} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" />
+                                <div className="md:col-span-2">
+                                    <SearchableSelect 
+                                        options={studentOptions} 
+                                        value={formData.studentId} 
+                                        onChange={value => handleSelectChange('studentId', value)} 
+                                        disabled={!!editingTransaction} 
+                                        placeholder="بحث أو اختيار طالب..." 
+                                    />
+                                </div>
+                                {/* Branch and Collector now automatically filled but remain selectable if needed */}
+                                <SearchableSelect 
+                                    options={branchOptions} 
+                                    value={formData.branchId} 
+                                    onChange={value => handleSelectChange('branchId', value)} 
+                                    placeholder="اختر الفرع" 
+                                />
+                                <SearchableSelect 
+                                    options={collectorOptions} 
+                                    value={formData.collectorId} 
+                                    onChange={value => handleSelectChange('collectorId', value)} 
+                                    placeholder="اختر المحصل" 
+                                />
                                 <div className="md:col-span-2"><select name="collectionMethod" value={formData.collectionMethod} onChange={e => handleSelectChange('collectionMethod', e.target.value)} className="w-full px-2 py-1 text-sm border bg-white" required><option value="Cash">نقداً</option><option value="Bank Transfer">تحويل بنكي</option><option value="Check">شيك</option></select></div>
                                 
                                 <fieldset className="md:col-span-2 border p-2 rounded-lg mt-2">

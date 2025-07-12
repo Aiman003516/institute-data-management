@@ -1,4 +1,4 @@
-// src/components/reports/StudentReportModal.tsx
+// src/components/reports/StudentTransactionsModal.tsx
 import React, { useState, useEffect } from 'react';
 import { db } from '../../firebase'; // Adjust path
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
@@ -19,13 +19,13 @@ interface Transaction {
     collectionMethod: string;
 }
 
-interface StudentReportModalProps {
+interface StudentTransactionsModalProps {
     student: Student | null;
     isOpen: boolean;
     onClose: () => void;
 }
 
-const StudentReportModal: React.FC<StudentReportModalProps> = ({ student, isOpen, onClose }) => {
+const StudentTransactionsModal: React.FC<StudentTransactionsModalProps> = ({ student, isOpen, onClose }) => {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -110,4 +110,4 @@ const StudentReportModal: React.FC<StudentReportModalProps> = ({ student, isOpen
     );
 };
 
-export default StudentReportModal;
+export default StudentTransactionsModal;

@@ -10,9 +10,12 @@ import {
     deleteDoc,
     doc,
     serverTimestamp,
-    writeBatch
+    writeBatch,
+    addDoc, // Import addDoc for single add
+    updateDoc // Import updateDoc for single edit
 } from 'firebase/firestore';
 import Papa, { type ParseResult } from 'papaparse';
+import * as XLSX from 'xlsx';
 
 // --- Icons ---
 const DeleteIcon = () => (
@@ -43,6 +46,7 @@ interface CsvRow { [key: string]: string; }
 interface ProcessedBank extends Bank {
   validationStatus: 'صالح' | 'غير صالح';
   validationErrors: string;
+  processedRowForDisplay?: { [key: string]: any }; // For preview table
 }
 const initialFormData: Omit<Bank, 'id' | 'createdBy' | 'createdAt' | 'lastModifiedBy' | 'lastModifiedAt' | 'customFields'> = {
     details: '',
@@ -53,19 +57,17 @@ const initialFormData: Omit<Bank, 'id' | 'createdBy' | 'createdAt' | 'lastModifi
 
 // --- Main Component ---
 const BanksContent: React.FC = () => {
-    // NEW: Get permissions from useAuth
     const { user, authLoading, permissions } = useAuth();
     const [banks, setBanks] = useState<Bank[]>([]);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isBulkAddOpen, setIsBulkAddOpen] = useState(false);
     const [editingBank, setEditingBank] = useState<Bank | null>(null);
-    const [, setFormData] = useState(initialFormData);
+    const [formData, setFormData] = useState(initialFormData); // This was commented out, now active
     const [isLoading, setIsLoading] = useState(false);
     const [isDataLoading, setIsDataLoading] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
 
-    // --- NEW: Create permission flags for easier access ---
     const canAdd = permissions?.banks?.add || false;
     const canEdit = permissions?.banks?.edit || false;
     const canDelete = permissions?.banks?.delete || false;
@@ -93,7 +95,6 @@ const BanksContent: React.FC = () => {
     }, [user, authLoading]);
 
     const handleBulkAdd = async (parsedBanks: any[]) => {
-        // NEW: Permission check
         if (!canBulkAdd) {
             setFormError("You don't have permission to perform this action.");
             return;
@@ -103,10 +104,10 @@ const BanksContent: React.FC = () => {
         setFormError(null);
         try {
             const batch = writeBatch(db);
-            parsedBanks.forEach((bank) => {
-                const { validationStatus, validationErrors, ...bankData } = bank;
-                const bankRef = doc(collection(db, 'banks'));
-                batch.set(bankRef, { ...bankData, createdBy: user.uid, createdAt: serverTimestamp() });
+            parsedBanks.forEach((bank: any) => {
+                const { validationStatus, validationErrors, processedRowForDisplay, ...bankData } = bank;
+                const docRef = doc(collection(db, 'banks'));
+                batch.set(docRef, { ...bankData, createdBy: user.uid, createdAt: serverTimestamp() });
             });
             await batch.commit();
             setIsBulkAddOpen(false);
@@ -117,31 +118,82 @@ const BanksContent: React.FC = () => {
             setIsLoading(false);
         }
     };
+    
+    // Handler for single add/edit form submission
+    const handleFormSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!user) return;
+
+        if (editingBank && !canEdit) {
+            setFormError("You don't have permission to edit bank entries.");
+            return;
+        }
+        if (!editingBank && !canAdd) {
+            setFormError("You don't have permission to add bank entries.");
+            return;
+        }
+
+        setIsLoading(true);
+        setFormError(null);
+
+        const dataToSave = {
+            ...formData,
+            debit: Number(formData.debit) || 0,
+            credit: Number(formData.credit) || 0,
+        };
+
+        try {
+            if (editingBank) {
+                // Update existing bank entry
+                await updateDoc(doc(db, 'banks', editingBank.id), {
+                    ...dataToSave,
+                    lastModifiedBy: user.uid,
+                    lastModifiedAt: serverTimestamp(),
+                });
+            } else {
+                // Add new bank entry
+                await addDoc(collection(db, 'banks'), {
+                    ...dataToSave,
+                    createdBy: user.uid,
+                    createdAt: serverTimestamp(),
+                });
+            }
+            setIsFormOpen(false); // Close the form modal on success
+        } catch (error: any) {
+            console.error("Error saving bank entry:", error);
+            setFormError(`فشل الحفظ: ${error.message}`);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
 
     const validBanks = useMemo(() => banks.filter(bank => bank && bank.id), [banks]);
     
     const openAddNewModal = () => {
-        // NEW: Permission check
         if (!canAdd) return;
         setEditingBank(null);
-        setFormData(initialFormData);
+        setFormData(initialFormData); // Reset form for new entry
         setFormError(null);
         setIsFormOpen(true);
     };
     
     const handleDoubleClickEdit = (bank: Bank) => {
-        // NEW: Permission check
         if (!canEdit) return;
         if (!bank || !bank.id) return;
         setEditingBank(bank);
-        const { id, createdBy, createdAt, lastModifiedBy, lastModifiedAt, ...editableData } = bank;
-        setFormData(editableData);
+        // Ensure formData is populated with current bank data for editing
+        setFormData({
+            details: bank.details,
+            transactionType: bank.transactionType,
+            debit: bank.debit,
+            credit: bank.credit,
+        });
         setFormError(null);
         setIsFormOpen(true);
     };
 
     const handleDeleteSelected = async () => {
-        // NEW: Permission check
         if (!canDelete) {
             alert("You don't have permission to delete bank entries.");
             return;
@@ -170,7 +222,6 @@ const BanksContent: React.FC = () => {
     };
 
     const handleDeleteRow = async (bankId: string) => {
-        // NEW: Permission check
         if (!canDelete) {
             alert("You don't have permission to delete bank entries.");
             return;
@@ -205,7 +256,6 @@ const BanksContent: React.FC = () => {
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
                         <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الإدخالات البنكية</h2>
-                        {/* NEW: Conditional delete button */}
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={handleDeleteSelected} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
@@ -213,11 +263,9 @@ const BanksContent: React.FC = () => {
                         )}
                     </div>
                     <div className="flex items-center gap-x-2">
-                        {/* NEW: Conditional bulk add button */}
                         {canBulkAdd && (
                             <button onClick={() => setIsBulkAddOpen(true)} className="bg-theme-accent-green text-white py-1 px-3 rounded-md text-sm font-semibold">إضافة جماعية</button>
                         )}
-                        {/* NEW: Conditional add button */}
                         {canAdd && (
                             <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة إدخال</button>
                         )}
@@ -236,7 +284,6 @@ const BanksContent: React.FC = () => {
                                     <th className="p-2 text-right">نوع العملية</th>
                                     <th className="p-2 text-right">المدين</th>
                                     <th className="p-2 text-right">الدائن</th>
-                                    {/* NEW: Conditional actions header */}
                                     {canDelete && <th className="p-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
@@ -257,7 +304,6 @@ const BanksContent: React.FC = () => {
                                             <td className="p-2">{bank.transactionType === 'Deposit' ? 'إيداع' : bank.transactionType === 'Withdrawal' ? 'سحب' : bank.transactionType === 'Transfer' ? 'تحويل' : 'أخرى'}</td>
                                             <td className="p-2">{bank.debit}</td>
                                             <td className="p-2">{bank.credit}</td>
-                                            {/* NEW: Conditional actions cell */}
                                             {canDelete && (
                                                 <td className="p-2 text-center">
                                                     <button onClick={(e) => { e.stopPropagation(); handleDeleteRow(bank.id); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
@@ -274,8 +320,53 @@ const BanksContent: React.FC = () => {
 
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-                    { /* Note: The form submission logic for single add/edit was not in the original file, but the modal is now permission-controlled. */ }
-                    <div className="p-6 bg-white rounded-lg shadow-xl">Form would be here</div>
+                    <div className="p-4 rounded-xl shadow-2xl w-full max-w-md border bg-white/95" dir="rtl">
+                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBank ? 'تعديل إدخال بنكي' : 'إضافة إدخال بنكي جديد'}</h2>
+                        <form onSubmit={handleFormSubmit} className="space-y-px">
+                            <input
+                                name="details"
+                                placeholder="التفاصيل / البيان"
+                                value={formData.details}
+                                onChange={(e) => setFormData(prev => ({ ...prev, details: e.target.value }))}
+                                className="w-full px-2 py-1 text-sm border"
+                                required
+                            />
+                            <select
+                                name="transactionType"
+                                value={formData.transactionType}
+                                onChange={(e) => setFormData(prev => ({ ...prev, transactionType: e.target.value as 'Deposit' | 'Withdrawal' | 'Transfer' | 'Other' }))}
+                                className="w-full px-2 py-1 text-sm border bg-white"
+                                required
+                            >
+                                <option value="Deposit">إيداع</option>
+                                <option value="Withdrawal">سحب</option>
+                                <option value="Transfer">تحويل</option>
+                                <option value="Other">أخرى</option>
+                            </select>
+                            <input
+                                type="number"
+                                name="debit"
+                                placeholder="مدين"
+                                value={formData.debit === 0 ? '' : formData.debit}
+                                onChange={(e) => setFormData(prev => ({ ...prev, debit: Number(e.target.value) }))}
+                                className="w-full px-2 py-1 text-sm border"
+                            />
+                            <input
+                                type="number"
+                                name="credit"
+                                placeholder="دائن"
+                                value={formData.credit === 0 ? '' : formData.credit}
+                                onChange={(e) => setFormData(prev => ({ ...prev, credit: Number(e.target.value) }))}
+                                className="w-full px-2 py-1 text-sm border"
+                            />
+
+                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mt-2">{formError}</p>}
+                            <div className="flex justify-end space-x-4 space-x-reverse pt-2 mt-2 border-t">
+                                <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
+                                <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             )}
 
@@ -284,19 +375,21 @@ const BanksContent: React.FC = () => {
     );
 };
 
-// --- Bulk Add Banks Modal (Complete Code) ---
+// --- Bulk Add Banks Modal (Complete Code, now supports Excel and custom fields) ---
 const BANK_SYSTEM_FIELDS = [
-    { key: 'details', label: 'التفاصيل / البيان', required: true },
-    { key: 'transactionType', label: 'نوع العملية', required: true, options: ['Deposit', 'Withdrawal', 'Transfer', 'Other'] },
-    { key: 'debit', label: 'المدين', required: false, type: 'number' },
-    { key: 'credit', label: 'الدائن', required: false, type: 'number' },
+    { key: 'transactionDate', label: 'تاريخ العملية', required: true, type: 'date' },
+    { key: 'details', label: 'التفاصيل / البيان', required: true, type: 'string' },
+    { key: 'transactionType', label: 'نوع العملية', required: true, type: 'string', options: ['Deposit', 'Withdrawal', 'Transfer', 'Other', 'إيداع', 'سحب', 'تحويل', 'أخرى'] },
+    { key: 'debit', label: 'مدين', required: false, type: 'number' },
+    { key: 'credit', label: 'دائن', required: false, type: 'number' },
 ];
 
 const getSuggestedBankMapping = (csvHeaders: string[]): { [key: string]: string } => {
     const newMapping: { [key: string]: string } = {};
     const matchingPatterns: { [key: string]: RegExp } = {
+        transactionDate: /date|تاريخ|تاريخ العملية/i,
         details: /details|بيان|تفاصيل/i,
-        transactionType: /type|نوع/i,
+        transactionType: /type|نوع|نوع العملية/i,
         debit: /debit|مدين/i,
         credit: /credit|دائن/i,
     };
@@ -325,29 +418,86 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
     const [isDragging, setIsDragging] = useState(false);
 
     const processFile = (file: File) => {
-        if (file && file.type === 'text/csv') {
-            setFileName(file.name);
+        if (!file) return;
+
+        const resetState = () => {
+            setFileName('');
+            setRawData([]);
+            setCsvHeaders([]);
+            setMapping({});
             setError(null);
-            Papa.parse(file, {
-                header: true,
-                skipEmptyLines: true,
-                complete: (result: ParseResult<CsvRow>) => {
-                    if (result.errors.length) {
-                        setError('فشل في تحليل ملف CSV. يرجى التحقق من تنسيقه.');
+        };
+
+        setFileName(file.name);
+        setError(null);
+        const fileExtension = file.name.split('.').pop()?.toLowerCase();
+
+        const parseOptions = {
+            header: true,
+            skipEmptyLines: true,
+            complete: (result: ParseResult<CsvRow>) => {
+                if (result.errors.length) {
+                    setError('فشل في تحليل الملف. يرجى التحقق من التنسيق.');
+                    resetState();
+                    return;
+                }
+                const headers = result.meta.fields || [];
+                const parsedData = (result.data as CsvRow[]).filter(row =>
+                    Object.values(row).some(value => value && String(value).trim() !== '')
+                );
+                setRawData(parsedData);
+                setCsvHeaders(headers);
+                setMapping(getSuggestedBankMapping(headers));
+                setCurrentStep(2);
+            },
+            error: (err: any) => {
+                setError(`خطأ أثناء تحليل الملف: ${err.message}`);
+                resetState();
+            },
+        };
+
+        if (fileExtension === 'csv') {
+            Papa.parse(file, parseOptions);
+        } else if (fileExtension === 'xlsx' || fileExtension === 'xls') {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = e.target?.result;
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const sheetData: any[][] = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
+
+                    if (sheetData.length === 0) {
+                        setError('ملف الإكسل فارغ أو لا يحتوي على بيانات.');
+                        resetState();
                         return;
                     }
-                    const headers = result.meta.fields || [];
-                    const parsedData = (result.data as CsvRow[]).filter(row =>
-                        Object.values(row).some(value => value && value.trim() !== '')
-                    );
+
+                    const headers: string[] = sheetData[0].map(h => String(h).trim());
+                    const parsedData: CsvRow[] = sheetData.slice(1).map(row => {
+                        const obj: CsvRow = {};
+                        headers.forEach((header, index) => {
+                            obj[header] = String(row[index] || '').trim();
+                        });
+                        return obj;
+                    }).filter(row => Object.values(row).some(value => value && String(value).trim() !== ''));
+                    
                     setRawData(parsedData);
                     setCsvHeaders(headers);
                     setMapping(getSuggestedBankMapping(headers));
                     setCurrentStep(2);
-                },
-            });
+
+                } catch (err) {
+                    setError('فشل في قراءة ملف الإكسل. يرجى التحقق من تنسيقه.');
+                    resetState();
+                }
+            };
+            reader.onerror = () => {
+                setError('فشل في قراءة الملف.');
+                resetState();
+            };
+            reader.readAsArrayBuffer(file);
         } else {
-            setError('الرجاء رفع ملف CSV صالح.');
+            setError('الرجاء رفع ملف CSV أو Excel صالح.');
         }
     };
     
@@ -367,37 +517,125 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
     }, [mapping]);
     
     const processedBanks = useMemo((): ProcessedBank[] => {
-        if (!isMappingValid) return [];
+        if (!isMappingValid || rawData.length === 0) return [];
         return rawData.map(originalRow => {
             const newBank: any = { customFields: {} };
             let rowValidationErrors: string[] = [];
+            const processedRowForDisplay: { [key: string]: any } = {};
 
             BANK_SYSTEM_FIELDS.forEach(field => {
                 const csvHeader = Object.keys(mapping).find(key => mapping[key] === field.key);
                 let cellValue = csvHeader ? (originalRow[csvHeader] || '').trim() : '';
-                if (field.required && !cellValue) rowValidationErrors.push(`"${field.label}" is required`);
-                if (field.key === 'transactionType') {
-                    const matchedType = field.options?.find(opt => opt.toLowerCase() === cellValue.toLowerCase());
-                    newBank[field.key] = matchedType || 'Other';
-                } else {
-                    newBank[field.key] = field.type === 'number' ? Number(cellValue) || 0 : cellValue;
+
+                if (field.required && !cellValue) {
+                    rowValidationErrors.push(`"${field.label}" حقل إلزامي مفقود`);
+                }
+
+                switch (field.key) {
+                    case 'transactionDate':
+                        const date = new Date(cellValue);
+                        if (!isNaN(date.getTime())) {
+                            newBank[field.key] = date.toISOString().split('T')[0];
+                        } else {
+                            newBank[field.key] = cellValue;
+                            if (cellValue) rowValidationErrors.push(`"${field.label}" غير صالح: ${cellValue}. (التنسيق المقبول: YYYY-MM-DD)`);
+                        }
+                        processedRowForDisplay[field.key] = newBank[field.key];
+                        break;
+                    case 'transactionType':
+                        const normalizedType = cellValue.toLowerCase();
+                        const matchedType = field.options?.find(opt => opt.toLowerCase() === normalizedType || opt.toLowerCase() === cellValue.toLowerCase());
+                        newBank[field.key] = matchedType || 'Other';
+                        if (!matchedType && cellValue) rowValidationErrors.push(`"${field.label}" غير صالح: ${cellValue}. (تم التعيين إلى 'أخرى')`);
+                        processedRowForDisplay[field.key] = newBank[field.key];
+                        break;
+                    case 'debit':
+                    case 'credit':
+                        newBank[field.key] = parseFloat(cellValue) || 0;
+                        processedRowForDisplay[field.key] = newBank[field.key];
+                        break;
+                    default:
+                        newBank[field.key] = cellValue;
+                        processedRowForDisplay[field.key] = cellValue;
+                        break;
                 }
             });
-            return { ...newBank, validationStatus: 'صالح', validationErrors: '' };
+
+            Object.keys(originalRow).forEach((csvHeader) => {
+                const isMappedToSystemField = Object.values(mapping).includes(mapping[csvHeader]);
+                if (!isMappedToSystemField && !BANK_SYSTEM_FIELDS.some(field => field.key === mapping[csvHeader])) {
+                    const sanitizedKey = csvHeader.replace(/[.#$[\]/]/g, '_').replace(/\s/g, '');
+                    if (originalRow[csvHeader] !== null && originalRow[csvHeader] !== undefined && String(originalRow[csvHeader]).trim() !== '') {
+                        newBank.customFields[sanitizedKey] = String(originalRow[csvHeader]).trim();
+                    }
+                    processedRowForDisplay[csvHeader] = originalRow[csvHeader];
+                }
+            });
+
+            return {
+                ...newBank,
+                validationStatus: rowValidationErrors.length === 0 ? 'صالح' : 'غير صالح',
+                validationErrors: rowValidationErrors.join('; '),
+                processedRowForDisplay: processedRowForDisplay,
+            };
         });
     }, [rawData, mapping, isMappingValid]);
 
     const previewHeaders = useMemo(() => {
-        return ['details', 'transactionType', 'debit', 'credit', 'validationStatus'];
-    }, []);
+        const headersSet = new Set<string>();
+        
+        BANK_SYSTEM_FIELDS.forEach(field => {
+            if (Object.values(mapping).includes(field.key)) {
+                headersSet.add(field.key);
+            }
+        });
+        
+        csvHeaders.forEach(csvHeader => {
+            const isMapped = Object.keys(mapping).some(key => key === csvHeader && mapping[key] !== '');
+            if (!isMapped) {
+                headersSet.add(csvHeader);
+            }
+        });
+        
+        const finalHeaders: { key: string; label: string }[] = [];
+        const orderedKeys = ['transactionDate', 'details', 'transactionType', 'debit', 'credit'];
+
+        orderedKeys.forEach(key => {
+            if (headersSet.has(key)) {
+                const field = BANK_SYSTEM_FIELDS.find(f => f.key === key);
+                if (field) {
+                    finalHeaders.push({ key: field.key, label: field.label });
+                    headersSet.delete(key);
+                }
+            }
+        });
+
+        BANK_SYSTEM_FIELDS.forEach(field => {
+            if (headersSet.has(field.key)) {
+                finalHeaders.push({ key: field.key, label: field.label });
+                headersSet.delete(field.key);
+            }
+        });
+
+        headersSet.forEach(key => {
+            const sanitizedKey = key.replace(/[.#$[\]/]/g, '_').replace(/\s/g, '');
+            const originalCsvHeader = csvHeaders.find(h => h === key);
+            finalHeaders.push({ key: sanitizedKey, label: originalCsvHeader || key });
+        });
+
+        finalHeaders.push({ key: 'validationStatus', label: 'حالة التحقق' });
+
+        return finalHeaders;
+    }, [mapping, csvHeaders]);
+
 
     const handleSubmit = () => {
         setError(null);
         const banksToAdd = processedBanks
             .filter(b => b.validationStatus === 'صالح')
-            .map(({ validationStatus, validationErrors, ...bank }) => bank);
+            .map(({ validationStatus, validationErrors, processedRowForDisplay, ...bank }) => bank);
         if (banksToAdd.length === 0) {
-            setError('لا توجد بيانات صالحة للإضافة.');
+            setError('لا توجد بيانات صالحة للإضافة. يرجى التحقق من مطابقة الحقول الإلزامية ومعالجة الأخطاء.');
             return;
         }
         onBulkAdd(banksToAdd);
@@ -405,7 +643,7 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
 
     return (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-            <div className="p-6 rounded-xl shadow-2xl w-full max-w-4xl border bg-white/95" dir="rtl">
+            <div className="p-4 rounded-xl shadow-2xl w-full max-w-4xl border bg-white/95" dir="rtl">
                  <div className="flex justify-between items-center mb-4">
                     <h2 className="text-xl font-bold text-theme-dark-primary">إضافة إدخالات بنكية جماعية</h2>
                     <button onClick={onClose} className="text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
@@ -418,9 +656,9 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
                             <span className="flex flex-col items-center justify-center text-center space-y-2">
                                 <UploadIcon />
                                 <span className="font-medium text-gray-600">{fileName ? <span className="text-green-600">{fileName}</span> : "اسحب الملف إلى هنا أو اضغط للاختيار"}</span>
-                                <span className="text-xs text-gray-500">يجب أن يكون الملف من نوع CSV</span>
+                                <span className="text-xs text-gray-500">يجب أن يكون الملف من نوع CSV أو Excel</span>
                             </span>
-                            <input id="csv-upload" type="file" accept=".csv" onChange={handleFileChange} className="hidden" />
+                            <input id="csv-upload" type="file" accept=".csv, .xlsx, .xls" onChange={handleFileChange} className="hidden" />
                         </label>
                     </div>
                 )}
@@ -428,13 +666,13 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
                 {currentStep === 2 && (
                      <div className="mb-6">
                         <h3 className="text-lg font-semibold text-theme-dark-primary border-b pb-2 mb-3">الخطوة ٢: مطابقة الأعمدة</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-60 overflow-y-auto p-2 border rounded-md">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-60 overflow-y-auto p-2 border rounded-md custom-scrollbar">
                             {csvHeaders.map(header => (
                                 <div key={header} className="flex items-center gap-2">
-                                    <label className="w-1/2 font-medium">{header}</label>
+                                    <label className="w-1/2 font-semibold text-gray-700 text-xs text-center truncate bg-gray-100 p-2 rounded">{header}</label>
                                     <select value={mapping[header] || ''} onChange={e => setMapping(prev => ({...prev, [header]: e.target.value}))} className="w-1/2 p-2 border rounded-md">
-                                        <option value="">-- تجاهل --</option>
-                                        {BANK_SYSTEM_FIELDS.map(field => <option key={field.key} value={field.key}>{field.label}</option>)}
+                                        <option value="">-- تجاهل (حقل مخصص) --</option>
+                                        {BANK_SYSTEM_FIELDS.map(field => <option key={field.key} value={field.key}>{field.label}{field.required ? '*' : ''}</option>)}
                                     </select>
                                 </div>
                             ))}
@@ -444,14 +682,32 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
 
                 {currentStep === 3 && (
                      <div className="mb-6">
-                        <h3 className="text-lg font-semibold text-theme-dark-primary border-b pb-2 mb-3">الخطوة ٣: معاينة وتأكيد</h3>
-                        <div className="overflow-x-auto max-h-60 border rounded-lg">
+                        <h3 className="text-lg font-semibold text-theme-dark-primary border-b pb-2 mb-3">الخطوة ٣: معاينة وتأكيد <span className="font-bold text-red-600">(الصفوف الحمراء غير صالحة ولن يتم إضافتها)</span></h3>
+                        <div className="overflow-auto max-h-80 border rounded-lg custom-scrollbar">
                             <table className="min-w-full bg-white text-xs">
-                               <thead className="bg-gray-100 sticky top-0"><tr>{previewHeaders.map(h => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
+                               <thead className="bg-gray-100 sticky top-0"><tr>{previewHeaders.map(h => <th key={h.key} className="p-1.5 text-right font-semibold whitespace-nowrap">{h.label}</th>)}</tr></thead>
                                <tbody>
                                     {processedBanks.map((bank, rowIndex) => (
-                                        <tr key={rowIndex} className={`border-b ${bank.validationStatus === 'غير صالح' ? 'bg-red-50' : ''}`}>
-                                            {previewHeaders.map(headerKey => <td key={headerKey} className="p-2">{(bank as any)[headerKey] ?? ''}</td>)}
+                                        <tr key={rowIndex} className={`border-b ${bank.validationStatus === 'غير صالح' ? 'bg-red-50 text-red-700' : ''}`}>
+                                            {previewHeaders.map(header => {
+                                                let displayValue: React.ReactNode = (bank.processedRowForDisplay as any)?.[header.key];
+                                                if (displayValue === undefined && bank.customFields) {
+                                                    displayValue = bank.customFields[header.key] || '-';
+                                                } else if (displayValue === undefined) {
+                                                    displayValue = '-';
+                                                }
+
+                                                if (header.key === 'validationStatus') {
+                                                    displayValue = bank.validationStatus;
+                                                } else if (header.key === 'transactionType') {
+                                                    displayValue = displayValue === 'Deposit' ? 'إيداع' :
+                                                                   displayValue === 'Withdrawal' ? 'سحب' :
+                                                                   displayValue === 'Transfer' ? 'تحويل' :
+                                                                   displayValue === 'Other' ? 'أخرى' :
+                                                                   displayValue;
+                                                }
+                                                return <td key={header.key} className="p-1.5 align-top" title={header.key === 'validationStatus' && bank.validationStatus === 'غير صالح' ? bank.validationErrors : ''}>{displayValue}</td>;
+                                            })}
                                         </tr>
                                     ))}
                                </tbody>
@@ -465,7 +721,7 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
                     <div className="flex items-center space-x-2 space-x-reverse">
                         <button type="button" onClick={onClose} className="px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
                         {currentStep === 2 && <button onClick={() => setCurrentStep(3)} disabled={!isMappingValid} className="px-6 py-2 bg-delft-blue text-white font-bold rounded-lg disabled:bg-gray-400">التالي</button>}
-                        {currentStep === 3 && <button onClick={handleSubmit} className="w-full bg-theme-accent-green text-white font-bold py-3 rounded-lg" disabled={isLoading}>{isLoading ? 'جاري الإضافة...' : `تأكيد وإضافة`}</button>}
+                        {currentStep === 3 && <button onClick={handleSubmit} className="w-full bg-theme-accent-green text-white font-bold py-3 rounded-lg" disabled={isLoading}>{isLoading ? 'جاري الإضافة...' : `تأكيد وإضافة (${processedBanks.filter(b => b.validationStatus === 'صالح').length})`}</button>}
                     </div>
                 </div>
             </div>

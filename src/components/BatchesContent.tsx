@@ -13,7 +13,8 @@ import {
     serverTimestamp,
     writeBatch,
     getDocs,
-    limit
+    limit,
+    getDoc // Added getDoc for fetching system settings
 } from 'firebase/firestore';
 import { findReference } from '../utils/firestoreHelpers';
 import InfoModal from './common/InfoModal';
@@ -42,6 +43,7 @@ const BatchesContent: React.FC = () => {
     const [isDataLoading, setIsDataLoading] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
+    const [defaultMonthlyInstallment, setDefaultMonthlyInstallment] = useState<number>(0); // New state for default installment
 
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
     const [infoModalMessage, setInfoModalMessage] = useState('');
@@ -68,8 +70,53 @@ const BatchesContent: React.FC = () => {
             setIsDataLoading(false); 
         });
 
+        // Fetch monthly installment from settings
+        const fetchMonthlyInstallmentSetting = async () => {
+            try {
+                const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
+                if (settingsDoc.exists() && settingsDoc.data().monthlyDebit) {
+                    setDefaultMonthlyInstallment(settingsDoc.data().monthlyDebit);
+                } else {
+                    setDefaultMonthlyInstallment(0); // Fallback if not found
+                }
+            } catch (error) {
+                console.error("Error fetching monthly installment setting:", error);
+                setDefaultMonthlyInstallment(0);
+            }
+        };
+
+        fetchMonthlyInstallmentSetting();
+
+
         return () => { unsubscribeBranches(); unsubscribeBatches(); };
     }, [user, userProfile]);
+
+    // Effect to calculate finalInstallment dynamically
+    useEffect(() => {
+        const calculateFinalInstallment = () => {
+            const courseCost = Number(formData.courseCost) || 0;
+            const monthlyInstallment = Number(formData.monthlyInstallment) || 0;
+            const sessionDurationMonths = Number(formData.sessionDuration) || 0;
+
+            if (courseCost > 0 && monthlyInstallment > 0 && sessionDurationMonths > 0) {
+                const totalInstallmentsExcludingLast = monthlyInstallment * (sessionDurationMonths - 1);
+                const calculatedFinalInstallment = courseCost - totalInstallmentsExcludingLast;
+                setFormData(prev => ({ ...prev, finalInstallment: Math.max(0, calculatedFinalInstallment) }));
+            } else if (courseCost > 0 && monthlyInstallment > 0 && sessionDurationMonths === 0) {
+                 // If duration is 0 but cost and monthly installment exist, final installment is course cost
+                 setFormData(prev => ({ ...prev, finalInstallment: courseCost }));
+            }
+             else {
+                setFormData(prev => ({ ...prev, finalInstallment: 0 }));
+            }
+        };
+
+        // Only calculate if the form is open
+        if (isFormOpen) {
+            calculateFinalInstallment();
+        }
+    }, [formData.courseCost, formData.monthlyInstallment, formData.sessionDuration, isFormOpen]);
+
 
     const batchesWithBranchNames = batches.map(batch => ({ ...batch, branchName: branches.find(b => b.id === batch.branchId)?.branchName || 'N/A' }));
 
@@ -131,7 +178,8 @@ const BatchesContent: React.FC = () => {
             ...formData,
             courseCost: Number(formData.courseCost) || 0,
             monthlyInstallment: Number(formData.monthlyInstallment) || 0,
-            finalInstallment: Number(formData.finalInstallment) || 0,
+            finalInstallment: Number(formData.finalInstallment) || 0, // Ensure it's a number
+            sessionDuration: String(formData.sessionDuration) || '', // Ensure it's a string (months)
         };
 
         try {
@@ -165,7 +213,8 @@ const BatchesContent: React.FC = () => {
         if (!canAdd) return;
         const today = new Date().toISOString().split('T')[0];
         setEditingBatch(null);
-        setFormData({ ...initialFormData, batchCode: `BCH-${Date.now().toString().slice(-6)}`, startDate: today });
+        // Set monthlyInstallment from defaultMonthlyInstallment here
+        setFormData({ ...initialFormData, batchCode: `BCH-${Date.now().toString().slice(-6)}`, startDate: today, monthlyInstallment: defaultMonthlyInstallment });
         setFormError(null);
         setIsFormOpen(true);
     };
@@ -185,8 +234,12 @@ const BatchesContent: React.FC = () => {
 
         if (name === 'sessionName') {
             processedValue = value.replace(/[0-9]/g, '');
-        } else if (name === 'courseCost' || name === 'monthlyInstallment' || name === 'finalInstallment' || name === 'sessionDuration') {
-            processedValue = value.replace(/[^0-9]/g, '');
+        } else if (name === 'courseCost' || name === 'sessionDuration') { // Only allow editing these
+            // Allow only numbers and decimal for courseCost, only numbers for sessionDuration
+            processedValue = value.replace(/[^0-9.]/g, ''); 
+        } else if (name === 'monthlyInstallment' || name === 'finalInstallment') {
+            // These fields are read-only, so their input change handler shouldn't be active
+            return;
         }
 
         setFormData(prev => ({ ...prev, [name]: processedValue }));
@@ -234,6 +287,8 @@ const BatchesContent: React.FC = () => {
                                     <th className="px-2 text-right">تاريخ البداية</th>
                                     <th className="px-2 text-right">تكلفة الدورة</th>
                                     <th className="px-2 text-right">القسط الشهري</th>
+                                    <th className="px-2 text-right">القسط الأخير</th>
+                                    <th className="px-2 text-right">المدة (بالأشهر)</th>
                                     <th className="px-2 text-right">الفرع</th>
                                     {canDelete && <th className="px-2 text-center">إجراءات</th>}
                                 </tr>
@@ -242,7 +297,7 @@ const BatchesContent: React.FC = () => {
                                 {filteredBatches.map((batch) => (
                                     <tr 
                                         key={batch.id} 
-                                        className={`border-b cursor-pointer h-4 ${selectedIds.includes(batch.id) ? 'bg-blue-100' : 'hover:bg-gray-50'}`} 
+                                        className={`border-b cursor-pointer h-4 ${selectedIds.includes(batch.id) ? 'bg-blue-100' : 'hover:bg-50'}`} 
                                         onClick={() => handleRowClick(batch.id)} 
                                         onDoubleClick={() => canEdit && handleDoubleClickEdit(batch)}
                                     >
@@ -251,6 +306,8 @@ const BatchesContent: React.FC = () => {
                                         <td className="px-2">{batch.startDate}</td>
                                         <td className="px-2">{batch.courseCost.toLocaleString()}</td>
                                         <td className="px-2">{batch.monthlyInstallment.toLocaleString()}</td>
+                                        <td className="px-2">{batch.finalInstallment.toLocaleString()}</td>
+                                        <td className="px-2">{batch.sessionDuration}</td>
                                         <td className="px-2">{batch.branchName}</td>
                                         {canDelete && (
                                             <td className="px-2 text-center space-x-1 space-x-reverse">
@@ -279,13 +336,16 @@ const BatchesContent: React.FC = () => {
                                     <input name="sessionName" placeholder="اسم الدورة" value={formData.sessionName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
                                 </div>
                                 <input id="startDate" type="date" name="startDate" value={formData.startDate} onChange={e => setFormData(prev => ({...prev, startDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
-                                <input id="sessionDuration" name="sessionDuration" placeholder="المدة بالأيام (مثال: 90)" value={formData.sessionDuration} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" />
+                                {/* Changed placeholder to reflect "months" */}
+                                <input id="sessionDuration" name="sessionDuration" placeholder="المدة بالأشهر (مثال: 3)" value={formData.sessionDuration} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" />
                                 <fieldset className="md:col-span-2 border p-2 rounded-lg">
                                     <legend className="text-xs font-semibold px-2">المعلومات المالية</legend>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-px">
-                                        <input type="text" name="courseCost" placeholder="تكلفة الدورة" value={formData.courseCost || ''} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                                        <input type="text" name="monthlyInstallment" placeholder="القسط الشهري" value={formData.monthlyInstallment || ''} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                                        <input type="text" name="finalInstallment" placeholder="القسط الأخير" value={formData.finalInstallment || ''} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
+                                        <input type="text" name="courseCost" placeholder="تكلفة الدورة" value={formData.courseCost === 0 ? '' : formData.courseCost} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
+                                        {/* Monthly Installment is now read-only */}
+                                        <input type="text" name="monthlyInstallment" placeholder="القسط الشهري (من الإعدادات)" value={formData.monthlyInstallment === 0 ? '' : formData.monthlyInstallment} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" readOnly />
+                                        {/* finalInstallment is now read-only and calculated */}
+                                        <input type="text" name="finalInstallment" placeholder="القسط الأخير (محسوب تلقائياً)" value={formData.finalInstallment === 0 ? '' : formData.finalInstallment} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" readOnly />
                                     </div>
                                 </fieldset>
                                 <div className="md:col-span-2">
