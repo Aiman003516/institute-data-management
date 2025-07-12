@@ -1,7 +1,7 @@
 // src/components/reports/FullStudentReport.tsx
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { db } from '../../firebase';
-import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore';
+import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore'; // Import getDoc and doc
 import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +27,7 @@ interface Batch {
     batchSymbol: string;
     courseCost: number;
     monthlyInstallment: number;
-    sessionDuration: string;
+    sessionDuration: string; // In months
 }
 interface Branch {
     id: string;
@@ -49,7 +49,7 @@ interface ReportEntry {
     description: string;
     debit: number; // Amount allocated/due for this installment period, reducing remaining balance
     credit: number; // Actual payment received, reducing remaining balance
-    balance: number; // Running remaining balance after this entry
+    cumulativePaidBalance: number; // New field for cumulative paid balance
     originalId?: string; // ID of the transaction if applicable
 }
 
@@ -119,38 +119,55 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
             const transactionsQuery = query(
                 collection(db, 'transactions'),
                 where('studentId', '==', studentId),
-                orderBy('transactionDate', 'asc') // This query requires an index
+                orderBy('transactionDate', 'asc')
             );
             const transactionsSnapshot = await getDocs(transactionsQuery);
             const rawTransactions = transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
 
-            // --- Dynamic Calculation for Installment Summary ---
+            // Fetch system settings for monthly debit and installment payment date
+            const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
+            const monthlyDebitSetting = settingsDoc.exists() ? (settingsDoc.data().monthlyDebit || 0) : 0;
+            const installmentPaymentDateSetting = settingsDoc.exists() ? (settingsDoc.data().installmentPaymentDate || 1) : 1;
+
             const courseCost = student.courseCost || 0;
-            const monthlyInstallment = student.monthlyInstallment || 0;
+            const sessionDurationMonths = parseInt(batch?.sessionDuration || '0', 10);
+            
+            // Generate installment schedule entries
+            const installmentSchedule: ReportEntry[] = [];
+            let totalDebitsFromInstallments = 0;
 
-            let numberOfFullInstallments = 0;
-            let finalInstallmentAmount = 0;
-            let totalInstallmentPeriods = 0; // The total count of installment entries
+            if (sessionDurationMonths > 0 && courseCost > 0) {
+                const enrollmentDate = new Date(student.enrollmentDate);
+                if (!isNaN(enrollmentDate.getTime())) {
+                    for (let i = 0; i < sessionDurationMonths; i++) {
+                        const installmentDate = new Date(enrollmentDate);
+                        // Set to the desired installment payment day of the month
+                        installmentDate.setDate(installmentPaymentDateSetting);
+                        // Move to the correct month for the installment
+                        installmentDate.setMonth(enrollmentDate.getMonth() + i + 1); // +1 because first installment is usually next month
 
-            if (monthlyInstallment > 0) {
-                // Calculate total installment periods needed
-                totalInstallmentPeriods = Math.ceil(courseCost / monthlyInstallment);
+                        let installmentAmount = monthlyDebitSetting;
+                        if (i === sessionDurationMonths - 1) { // If it's the last installment
+                            // Calculate remaining cost to ensure total debits match courseCost
+                            const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
+                            installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
+                        }
+                        totalDebitsFromInstallments += installmentAmount;
 
-                // Calculate number of full installments and the last (possibly partial) one
-                numberOfFullInstallments = Math.floor(courseCost / monthlyInstallment);
-                finalInstallmentAmount = courseCost % monthlyInstallment;
-                
-                if (finalInstallmentAmount === 0 && courseCost > 0) {
-                    // If course cost is exactly divisible, the last 'installment' is a full one
-                    // This means all installments are `monthlyInstallment`
-                    // totalInstallmentPeriods will be correct.
-                    // For display, we can say 'X monthly installments' or 'X full installments + Y remaining'
-                    if (numberOfFullInstallments > 0) { // Only if there are actual installments
-                         finalInstallmentAmount = monthlyInstallment; // The last installment is also a full one
-                         // And totalInstallmentPeriods is simply numberOfFullInstallments
+                        installmentSchedule.push({
+                            type: 'installment',
+                            date: installmentDate.toISOString().split('T')[0],
+                            description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`,
+                            debit: installmentAmount,
+                            credit: 0,
+                            cumulativePaidBalance: 0, // Will be calculated later
+                        });
                     }
+                } else {
+                    console.warn("Invalid enrollmentDate format for student:", student.id, student.enrollmentDate);
                 }
             }
+
 
             const studentReportHeader = {
                 fullName: student.fullName,
@@ -159,102 +176,42 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
                 branchName: branch?.branchName || 'N/A',
                 courseName: batch?.sessionName || 'N/A',
                 courseCost: courseCost,
-                monthlyInstallment: monthlyInstallment,
+                monthlyInstallment: monthlyDebitSetting, // Use the setting value for display
                 enrollmentDate: student.enrollmentDate,
                 initialRemainingBalance: student.courseCost,
-                // New dynamic calculation fields for summary
-                totalInstallmentsSummary: `${numberOfFullInstallments > 0 ? `${numberOfFullInstallments} قسط شهري` : ''} ${finalInstallmentAmount > 0 ? `+ ${finalInstallmentAmount.toLocaleString()} ريال متبقي` : ''}`.trim()
+                // Display total installments differently now that we have a 'final installment' concept
+                totalInstallmentsSummary: `${sessionDurationMonths > 0 ? `${sessionDurationMonths} أقساط (${monthlyDebitSetting.toLocaleString()} شهرياً ${sessionDurationMonths > 1 ? `و${(courseCost - monthlyDebitSetting * (sessionDurationMonths -1)).toLocaleString()} أخيراً` : ''})` : 'غير متوفر'}`,
             };
 
-            // Generate installment schedule
-            const installmentSchedule: ReportEntry[] = [];
-            if (batch && student.monthlyInstallment > 0 && student.enrollmentDate) {
-                const enrollmentDate = new Date(student.enrollmentDate);
-                if (!isNaN(enrollmentDate.getTime())) {
-                    let currentInstallmentAllocation = student.courseCost; // The amount of course cost not yet covered by an installment entry
-                    let installmentCounter = 0;
-
-                    // Generate installments until the total course cost is allocated
-                    while (currentInstallmentAllocation > 0.01 && installmentCounter < 100) { // Max 100 installments to prevent infinite loops
-                        const installmentMonth = new Date(enrollmentDate);
-                        installmentMonth.setMonth(enrollmentDate.getMonth() + installmentCounter);
-
-                        let amountForThisInstallment = monthlyInstallment;
-                        if (currentInstallmentAllocation < monthlyInstallment) {
-                            amountForThisInstallment = currentInstallmentAllocation; // The final partial installment
-                        }
-                        
-                        installmentSchedule.push({
-                            type: 'installment',
-                            date: installmentMonth.toISOString().split('T')[0],
-                            description: `قسط شهر ${installmentMonth.getMonth() + 1}`,
-                            debit: amountForThisInstallment, // This is the amount *allocated* for this period
-                            credit: 0,
-                            balance: 0,
-                        });
-                        currentInstallmentAllocation -= amountForThisInstallment;
-                        installmentCounter++;
-                    }
-                } else {
-                    console.warn("Invalid enrollmentDate format for student:", student.id, student.enrollmentDate);
-                }
-            }
-
-
-            // --- Balance Calculation Logic Refined ---
-            let currentRunningBalance = student.courseCost; // Start with the total course cost as the initial balance due.
-            const mergedTimeline: ReportEntry[] = [];
-
-            // Combine installments (which represent amounts that become 'due' or 'allocated' from the total course cost)
-            // and actual payments (credits from transactions).
-            const allEntries = [
-                ...installmentSchedule.map(i => ({...i, originalDebit: i.debit, debit: 0})), // Temporarily set debit to 0 for combining
+            // Combine all entries (installments and actual transactions)
+            const allEntries: ReportEntry[] = [
+                ...installmentSchedule,
                 ...rawTransactions.map(t => ({
                     type: 'transaction' as 'transaction',
                     date: t.transactionDate,
                     description: t.description || t.collectionMethod,
                     debit: t.debit, // Actual transaction debit (e.g., chargeback)
                     credit: t.credit, // Actual transaction credit (payment)
-                    balance: 0,
+                    cumulativePaidBalance: 0, // Will be calculated later
                     originalId: t.id,
                 })),
             ].sort((a, b) => {
                 const dateComparison = new Date(a.date).getTime() - new Date(b.date).getTime();
                 if (dateComparison === 0) {
-                    // If dates are the same, prioritize installments (debits) before payments (credits)
-                    // This often reflects that the installment is due *before* a payment is made on that day.
-                    if (a.type === 'installment' && b.type === 'transaction') return -1;
-                    if (a.type === 'transaction' && b.type === 'installment') return 1;
+                    // If dates are the same, prioritize debits (installments) before credits (payments)
+                    return (a.debit > 0 && b.credit > 0) ? -1 : (a.credit > 0 && b.debit > 0) ? 1 : 0;
                 }
                 return dateComparison;
             });
 
-
-            allEntries.forEach(entry => {
-                // Apply the "مدين" (debit from installment allocation)
-                // This reduces the conceptual "course cost remaining to be debited"
-                // But for the running balance (الرصيد), it effectively subtracts the amount that has become 'due' from the total cost.
-                if (entry.type === 'installment') {
-                    currentRunningBalance -= (entry as any).originalDebit; // Use original debit from installment
-                    mergedTimeline.push({
-                        ...entry,
-                        debit: (entry as any).originalDebit, // Restore actual debit for display
-                        balance: currentRunningBalance,
-                    });
-                } else if (entry.type === 'transaction') {
-                    // Apply credit (payment)
-                    currentRunningBalance -= entry.credit;
-                    // Apply debit (e.g., refund, adjustment, if present in transaction)
-                    currentRunningBalance += entry.debit; // Add transaction debits (e.g., if it's a new charge or an increase in debt)
-
-                    mergedTimeline.push({
-                        ...entry,
-                        balance: currentRunningBalance,
-                    });
-                }
+            // Calculate cumulative paid balance
+            let currentCumulativePaidBalance = 0;
+            const finalReportEntries = allEntries.map(entry => {
+                currentCumulativePaidBalance += entry.credit; // Increment by credit
+                return { ...entry, cumulativePaidBalance: currentCumulativePaidBalance };
             });
 
-            return { studentInfo: studentReportHeader, reportEntries: mergedTimeline };
+            return { studentInfo: studentReportHeader, reportEntries: finalReportEntries };
 
         } catch (error) {
             console.error("Error fetching full student report data:", error);
@@ -295,13 +252,13 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
         dataForExcel.push(['رقم الهاتف:', studentInfo.phone || '-']);
         dataForExcel.push(['الفرع:', studentInfo.branchName || 'N/A']);
         dataForExcel.push(['اسم الكورس:', studentInfo.courseName || 'N/A']);
-        dataForExcel.push(['تكلفة الكورس الإجمالية:', studentInfo.courseCost || 0]);
-        dataForExcel.push(['القسط الشهري الافتراضي:', studentInfo.monthlyInstallment || 0]);
+        dataForExcel.push(['تكلفة الكورس الإجمالية:', (studentInfo.courseCost || 0).toLocaleString()]);
+        dataForExcel.push(['القسط الشهري الافتراضي:', (studentInfo.monthlyInstallment || 0).toLocaleString()]);
         dataForExcel.push(['تاريخ الإلتحاق:', studentInfo.enrollmentDate || '-']);
-        dataForExcel.push(['الرصيد الابتدائي:', studentInfo.initialRemainingBalance || 0]);
+        dataForExcel.push(['الرصيد الابتدائي:', (studentInfo.initialRemainingBalance || 0).toLocaleString()]);
         dataForExcel.push(['تفاصيل الأقساط:', studentInfo.totalInstallmentsSummary || '']);
         dataForExcel.push([]);
-        dataForExcel.push(['#', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد']);
+        dataForExcel.push(['#', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد التراكمي']);
 
         reportData.forEach((entry, index) => {
             dataForExcel.push([
@@ -310,7 +267,7 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
                 entry.description,
                 entry.debit > 0 ? entry.debit : '-',
                 entry.credit > 0 ? entry.credit : '-',
-                entry.balance,
+                entry.cumulativePaidBalance,
             ]);
         });
 
@@ -322,7 +279,7 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
             { wch: 30 },
             { wch: 10 },
             { wch: 10 },
-            { wch: 12 }
+            { wch: 18 }
         ];
 
         const wb = XLSX.utils.book_new();
@@ -412,7 +369,7 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
                                             <th className="border border-gray-300 p-1 w-[35%]">البيان</th>
                                             <th className="border border-gray-300 p-1 w-[15%]">مدين</th>
                                             <th className="border border-gray-300 p-1 w-[15%]">دائن</th>
-                                            <th className="border border-gray-300 p-1 w-[15%]">الرصيد</th>
+                                            <th className="border border-gray-300 p-1 w-[15%]">الرصيد التراكمي</th> {/* Updated label */}
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -423,7 +380,7 @@ const FullStudentReport: React.FC<FullStudentReportProps> = ({ students: allStud
                                                 <td className="border border-gray-300 p-1">{entry.description}</td>
                                                 <td className="border border-gray-300 p-1 text-orange-600">{entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
                                                 <td className="border border-gray-300 p-1 text-green-600">{entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
-                                                <td className="border border-gray-300 p-1 font-semibold">{entry.balance.toLocaleString()}</td>
+                                                <td className="border border-gray-300 p-1 font-semibold">{entry.cumulativePaidBalance.toLocaleString()}</td>
                                             </tr>
                                         ))}
                                     </tbody>
