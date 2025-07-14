@@ -20,8 +20,8 @@ const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" heig
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 
 interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; createdBy?: string; createdAt?: any; newRemainingBalance?: number; }
-// Updated StudentFinancialInfo to include branchId and createdBy
-interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; branchId: string; createdBy: string; } 
+// Updated StudentFinancialInfo to include phone and nationalId for search
+interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; branchId: string; createdBy: string; phone?: string; nationalId?: string; } 
 interface CollectorInfo { id: string; collectorName: string; }
 interface BranchInfo { id: string; branchName: string; }
 
@@ -45,7 +45,7 @@ const TransactionsContent: React.FC = () => {
     const [formError, setFormError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
-    const [infoModalMessage, setInfoModalMessage] = useState('');
+    const [infoModalMessage] = useState('');
     const [selectedStudentBalance, setSelectedStudentBalance] = useState<number | null>(null);
     const [selectedStudentPaid, setSelectedStudentPaid] = useState<number | null>(null);
 
@@ -63,8 +63,10 @@ const TransactionsContent: React.FC = () => {
             fullName: d.data().fullName, 
             remainingBalance: d.data().remainingBalance, 
             courseCost: d.data().courseCost,
-            branchId: d.data().branchId, // Included branchId
-            createdBy: d.data().createdBy, // Included createdBy (collectorId)
+            branchId: d.data().branchId, 
+            createdBy: d.data().createdBy,
+            phone: d.data().phone,
+            nationalId: d.data().nationalId,
         } as StudentFinancialInfo))));
 
         const unsubCollectors = onSnapshot(commonQuery('collectors'), snap => setCollectors(snap.docs.map(d => ({ id: d.id, collectorName: d.data().collectorName }))));
@@ -80,6 +82,8 @@ const TransactionsContent: React.FC = () => {
         return transactions.map(t => {
             const student = students.find(s => s.id === t.studentId);
             const studentName = student?.fullName || 'N/A';
+            const studentPhone = student?.phone || '';
+            const studentNationalId = student?.nationalId || '';
             const collectorName = collectors.find(c => c.id === t.collectorId)?.collectorName || 'N/A';
             const branchName = branches.find(b => b.id === t.branchId)?.branchName || 'N/A';
 
@@ -89,11 +93,15 @@ const TransactionsContent: React.FC = () => {
                 ? student.courseCost - balanceAfter
                 : null;
 
-            return { ...t, studentName, collectorName, branchName, totalPaid, balanceAfter };
+            return { ...t, studentName, studentPhone, studentNationalId, collectorName, branchName, totalPaid, balanceAfter };
         });
     }, [transactions, students, collectors, branches]);
 
-    const filteredTransactions = enrichedTransactions.filter(t => t.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || t.collectorName.toLowerCase().includes(searchTerm.toLowerCase()) || t.sequence.toLowerCase().includes(searchTerm.toLowerCase()));
+    const filteredTransactions = enrichedTransactions.filter(t =>
+        t.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        t.studentNationalId.includes(searchTerm) ||
+        t.studentPhone.includes(searchTerm)
+    );
 
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -254,7 +262,7 @@ const TransactionsContent: React.FC = () => {
     const isAllSelected = transactions.length > 0 && selectedIds.length === transactions.length;
 
     // Prepare options for SearchableSelect
-    const studentOptions = useMemo(() => students.map(s => ({ value: s.id, label: s.fullName })), [students]);
+    const studentOptions = useMemo(() => students.map(s => ({ value: s.id, label: `${s.fullName} (${s.nationalId || 'N/A'})` })), [students]);
     const branchOptions = useMemo(() => branches.map(b => ({ value: b.id, label: b.branchName })), [branches]);
     const collectorOptions = useMemo(() => collectors.map(c => ({ value: c.id, label: c.collectorName })), [collectors]);
 
@@ -271,7 +279,7 @@ const TransactionsContent: React.FC = () => {
                         )}
                     </div>
                     <div className="flex items-center gap-x-4">
-                        <div className="relative"><span className="absolute inset-y-0 left-0 flex items-center pl-3"><SearchIcon /></span><input type="text" placeholder="بحث..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-delft-blue" /></div>
+                        <div className="relative"><span className="absolute inset-y-0 left-0 flex items-center pl-3"><SearchIcon /></span><input type="text" placeholder="بحث باسم الطالب, الهوية, أو الهاتف..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-delft-blue" /></div>
                         {canAdd && (
                            <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue whitespace-nowrap">إضافة تحصيل</button>
                         )}
@@ -321,7 +329,7 @@ const TransactionsContent: React.FC = () => {
                         <h2 className="text-lg font-bold text-theme-dark-primary mb-3 border-b pb-2">{editingTransaction ? 'تعديل تحصيل' : 'إضافة تحصيل جديد'}</h2>
                         <form onSubmit={handleFormSubmit} className="space-y-px">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
-                                <input name="sequence" placeholder="تسلسل" value={formData.sequence} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
+                                <input name="sequence" placeholder="تسلسل" value={formData.sequence} className="w-full px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" required disabled />
                                 <input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
                                 <div className="md:col-span-2">
                                     <SearchableSelect 

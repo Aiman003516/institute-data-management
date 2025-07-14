@@ -1,5 +1,5 @@
 // src/components/BanksContent.tsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -63,7 +63,7 @@ const BanksContent: React.FC = () => {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isBulkAddOpen, setIsBulkAddOpen] = useState(false);
     const [editingBank, setEditingBank] = useState<Bank | null>(null);
-    const [formData, setFormData] = useState(initialFormData); // This was commented out, now active
+    const [formData, setFormData] = useState(initialFormData);
     const [isLoading, setIsLoading] = useState(false);
     const [isDataLoading, setIsDataLoading] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
@@ -119,7 +119,6 @@ const BanksContent: React.FC = () => {
         }
     };
     
-    // Handler for single add/edit form submission
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!user) return;
@@ -144,21 +143,19 @@ const BanksContent: React.FC = () => {
 
         try {
             if (editingBank) {
-                // Update existing bank entry
                 await updateDoc(doc(db, 'banks', editingBank.id), {
                     ...dataToSave,
                     lastModifiedBy: user.uid,
                     lastModifiedAt: serverTimestamp(),
                 });
             } else {
-                // Add new bank entry
                 await addDoc(collection(db, 'banks'), {
                     ...dataToSave,
                     createdBy: user.uid,
                     createdAt: serverTimestamp(),
                 });
             }
-            setIsFormOpen(false); // Close the form modal on success
+            setIsFormOpen(false);
         } catch (error: any) {
             console.error("Error saving bank entry:", error);
             setFormError(`فشل الحفظ: ${error.message}`);
@@ -167,13 +164,12 @@ const BanksContent: React.FC = () => {
         }
     };
 
-
     const validBanks = useMemo(() => banks.filter(bank => bank && bank.id), [banks]);
     
     const openAddNewModal = () => {
         if (!canAdd) return;
         setEditingBank(null);
-        setFormData(initialFormData); // Reset form for new entry
+        setFormData(initialFormData);
         setFormError(null);
         setIsFormOpen(true);
     };
@@ -182,7 +178,6 @@ const BanksContent: React.FC = () => {
         if (!canEdit) return;
         if (!bank || !bank.id) return;
         setEditingBank(bank);
-        // Ensure formData is populated with current bank data for editing
         setFormData({
             details: bank.details,
             transactionType: bank.transactionType,
@@ -276,15 +271,15 @@ const BanksContent: React.FC = () => {
                         <div className="text-center py-8 text-sm">جاري تحميل البيانات...</div>
                     ) : (
                         <table className="min-w-full bg-white text-sm">
-                            <thead className="bg-gray-100">
+                            <thead className="bg-gray-100 px-1 py-1">
                                 <tr>
-                                    <th className="p-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
-                                    <th className="p-2 text-center w-12">#</th>
-                                    <th className="p-2 text-right">التفاصيل / البيان</th>
-                                    <th className="p-2 text-right">نوع العملية</th>
-                                    <th className="p-2 text-right">المدين</th>
-                                    <th className="p-2 text-right">الدائن</th>
-                                    {canDelete && <th className="p-2 text-center">إجراءات</th>}
+                                    <th className="px-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
+                                    <th className="px-2 text-center w-12">#</th>
+                                    <th className="px-2 text-right">التفاصيل / البيان</th>
+                                    <th className="px-2 text-right">نوع العملية</th>
+                                    <th className="px-2 text-right">المدين</th>
+                                    <th className="px-2 text-right">الدائن</th>
+                                    {canDelete && <th className="px-2 text-center">إجراءات</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -298,14 +293,14 @@ const BanksContent: React.FC = () => {
                                             onClick={() => handleRowClick(bank.id)} 
                                             onDoubleClick={() => canEdit && handleDoubleClickEdit(bank)}
                                         >
-                                            <td className="p-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, bank.id)}><input type="checkbox" checked={selectedIds.includes(bank.id)} readOnly /></td>
-                                            <td className="p-2 text-center font-medium text-gray-600">{index + 1}</td>
-                                            <td className="p-2">{bank.details}</td>
-                                            <td className="p-2">{bank.transactionType === 'Deposit' ? 'إيداع' : bank.transactionType === 'Withdrawal' ? 'سحب' : bank.transactionType === 'Transfer' ? 'تحويل' : 'أخرى'}</td>
-                                            <td className="p-2">{bank.debit}</td>
-                                            <td className="p-2">{bank.credit}</td>
+                                            <td className="px-2  w-10 text-center" onClick={(e) => handleCheckboxClick(e, bank.id)}><input type="checkbox" checked={selectedIds.includes(bank.id)} readOnly /></td>
+                                            <td className="px-2  text-center font-medium text-gray-600">{index + 1}</td>
+                                            <td className="px-2">{bank.details}</td>
+                                            <td className="px-2">{bank.transactionType === 'Deposit' ? 'إيداع' : bank.transactionType === 'Withdrawal' ? 'سحب' : bank.transactionType === 'Transfer' ? 'تحويل' : 'أخرى'}</td>
+                                            <td className="px-2">{bank.debit}</td>
+                                            <td className="px-2">{bank.credit}</td>
                                             {canDelete && (
-                                                <td className="p-2 text-center">
+                                                <td className="px-2 text-center">
                                                     <button onClick={(e) => { e.stopPropagation(); handleDeleteRow(bank.id); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
                                                 </td>
                                             )}
@@ -413,7 +408,7 @@ const BulkAddBanksModal: React.FC<{ onClose: () => void; onBulkAdd: (banks: any[
     const [rawData, setRawData] = useState<CsvRow[]>([]);
     const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
     const [mapping, setMapping] = useState<{ [key: string]: string }>({});
-    const [error, setError] = useState<string | null>(null);
+    const [, setError] = useState<string | null>(null);
     const [fileName, setFileName] = useState('');
     const [isDragging, setIsDragging] = useState(false);
 

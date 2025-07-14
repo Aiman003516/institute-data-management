@@ -19,6 +19,70 @@ const db = admin.firestore();
 // Set global options for the functions
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 
+// --- [NEW] Secure Cloud Function for Initial Admin Signup ---
+export const createAdminUserWithInvite = onCall(async (request) => {
+    const { email, password, nameAr, invitationCode } = request.data;
+
+    // --- 1. Basic Validation ---
+    if (!email || !password || !nameAr || !invitationCode) {
+        throw new HttpsError("invalid-argument", "Missing required fields for signup.");
+    }
+    if (password.length < 6) {
+        throw new HttpsError("invalid-argument", "Password should be at least 6 characters long.");
+    }
+
+    const inviteRef = db.collection('invitations').doc('initial-admin-invite');
+
+    try {
+        // --- 2. Atomic Transaction to Verify and Consume the Invite Code ---
+        await db.runTransaction(async (transaction) => {
+            const inviteDoc = await transaction.get(inviteRef);
+
+            if (!inviteDoc.exists || inviteDoc.data()?.code !== invitationCode) {
+                throw new HttpsError("not-found", "Invalid or expired invitation code.");
+            }
+            
+            // If code is valid, delete it within the transaction to prevent reuse
+            transaction.delete(inviteRef);
+        });
+
+        // --- 3. If Transaction Succeeds, Create the User ---
+        const userRecord = await admin.auth().createUser({
+            email: email,
+            password: password,
+            displayName: nameAr,
+        });
+
+        // --- 4. Create the User's Profile in Firestore ---
+        await db.collection("collectors").doc(userRecord.uid).set({
+            collectorName: nameAr,
+            email: email,
+            role: 'Admin', // First user is always an Admin
+            createdBy: userRecord.uid, // The user created themselves
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            branchId: 'main', // Default branch ID for the initial admin
+        });
+
+        // --- 5. Set Custom Claim for Admin Role ---
+        await admin.auth().setCustomUserClaims(userRecord.uid, { admin: true });
+
+        logger.info(`Successfully created initial admin user ${userRecord.uid} with email ${email}.`);
+        return { success: true, message: "Account created successfully!" };
+
+    } catch (error: any) {
+        // Handle specific errors
+        if (error.code === 'auth/email-already-exists') {
+            throw new HttpsError("already-exists", "This email is already in use by another account.");
+        }
+        if (error instanceof HttpsError) {
+            throw error; // Re-throw HttpsError from the transaction
+        }
+        // Generic error
+        logger.error("Error creating initial admin user:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the account.");
+    }
+});
+
 
 // --- COMMON HELPER: Base CSS with embedded Amiri Font ---
 const getBaseCss = () => `

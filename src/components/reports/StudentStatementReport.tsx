@@ -1,7 +1,6 @@
 // src/components/reports/StudentStatementReport.tsx
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { db, functions } from '../../firebase';
-import { httpsCallable } from 'firebase/functions';
+import { db } from '../../firebase';
 import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore';
 import SearchableSelect from '../common/SearchableSelect';
 import { useAuth } from '../../context/AuthContext';
@@ -17,8 +16,6 @@ interface Student {
     branchId?: string;
     status?: 'Active' | 'Inactive';
 }
-interface Batch { id: string; sessionName: string; monthlyInstallment: number, batchSymbol: string; sessionDuration: string; }
-interface Branch { id: string; branchName: string; }
 interface Transaction { id: string; transactionDate: string; description?: string; collectionMethod: string; debit: number; credit: number; }
 interface ReportEntry {
     id: string;
@@ -62,8 +59,8 @@ const StudentStatementReport: React.FC = () => {
     const [reportSummary, setReportSummary] = useState<ReportSummary | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isLoadingReport, setIsLoadingReport] = useState(false);
-    const [isExportingPdf, setIsExportingPdf] = useState(false);
-    const [isPrinting, setIsPrinting] = useState(false);
+    const [isExportingPdf] = useState(false);
+    const [isPrinting] = useState(false);
     const printRef = useRef(null);
 
     useEffect(() => {
@@ -107,8 +104,7 @@ const StudentStatementReport: React.FC = () => {
         const studentData = { id: studentDocSnap.id, ...studentDocSnap.data() } as Student;
 
         const batchDoc = studentData.batchId ? await getDoc(doc(db, 'batches', studentData.batchId)) : null;
-        const branchDoc = studentData.branchId ? await getDoc(doc(db, 'branches', studentData.branchId)) : null;
-
+        
         setStudentInfo({
             fullName: studentData.fullName,
             phone: studentData.phone,

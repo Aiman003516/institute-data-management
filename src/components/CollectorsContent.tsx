@@ -114,6 +114,7 @@ const CollectorsContent: React.FC = () => {
         if (ids.length === 0) return;
         setIsLoading(true);
         const referenceChecks = [
+            { collectionName: 'students', fieldName: 'createdBy', label: 'الطلاب' },
             { collectionName: 'transactions', fieldName: 'collectorId', label: 'التحصيلات' },
             { collectionName: 'batches', fieldName: 'creatorCollectorId', label: 'الدفعات التي أنشأها' }
         ];
@@ -289,7 +290,7 @@ const CollectorsContent: React.FC = () => {
                         <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingCollector ? 'تعديل محصل' : 'إضافة محصل جديد'}</h2>
                         <form onSubmit={handleFormSubmit} className="space-y-px">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
-                                <input name="collectorCode" placeholder="كود المحصل" value={formData.collectorCode} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
+                                <input name="collectorCode" placeholder="كود المحصل" value={formData.collectorCode} className="w-full px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" required disabled />
                                 <input name="collectorName" placeholder="اسم المحصل" value={formData.collectorName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
                                 <div className="md:col-span-2">
                                     <input name="email" type="email" placeholder="البريد الإلكتروني" value={formData.email} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required disabled={!!editingCollector} />

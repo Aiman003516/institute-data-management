@@ -259,10 +259,7 @@ const AdminPanel: React.FC<{
 
 const SettingsPage: React.FC = () => {
     const { user, userProfile, refreshUserProfile } = useAuth(); // Destructure refreshUserProfile
-    console.log("SettingsPage: user:", user);
-    console.log("SettingsPage: userProfile:", userProfile);
-    console.log("SettingsPage: isAdmin check:", userProfile?.role === 'Admin');
-
+    
     const [displayName, setDisplayName] = useState(userProfile?.collectorName || '');
     const [isProfileLoading, setIsProfileLoading] = useState(false);
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -310,9 +307,12 @@ const SettingsPage: React.FC = () => {
                 } else { allRolesWithPermissions.push({ id: roleName, permissions: { ...defaultEmptyPermissions } }); }
             });
             setPermissionsData(allRolesWithPermissions);
+
+            // Fix: set default selection to a non-Admin role if possible
             const defaultSelection = allRolesWithPermissions.find(p => p.id === 'Collector') || allRolesWithPermissions.find(p => p.id !== 'Admin');
             if (defaultSelection) { setSelectedRole(defaultSelection.id);
             } else if (allRolesWithPermissions.length > 0) { setSelectedRole(allRolesWithPermissions[0].id); }
+            
         } catch (error) { console.error("Error fetching permissions:", error); setPermError("Failed to load permissions data.");
         } finally { setIsPermLoading(false); }
     }, [userProfile?.role, availableRoles]);
@@ -498,24 +498,40 @@ const SettingsPage: React.FC = () => {
             }, { merge: true });
             setSysSettingsSuccess("System settings saved successfully!");
             setTimeout(() => setSysSettingsSuccess(null), 3000);
-        } catch (error) { console.error("Error saving system settings:", error); setSysSettingsError("Failed to save settings.");
-        } finally { setIsSysSettingsLoading(false); }
+        } catch (error: any) {
+            console.error("Error saving system settings:", error);
+            // Provide a more specific error message based on the actual Firebase error
+            setSysSettingsError(`فشل في حفظ الإعدادات: ${error.message}`);
+        } finally {
+            setIsSysSettingsLoading(false);
+        }
     };
 
     const handleAssignRole = async () => {
-        if (!selectedCollectorId || !selectedCollectorRole) { setRoleAssignmentError("Please select a collector and a role."); return; }
-        if (selectedCollectorRole === 'Admin') { setRoleAssignmentError("Cannot assign 'Admin' role through this interface for security reasons. Please contact support if you need to elevate a user's role to Admin."); return; }
+        if (!selectedCollectorId || !selectedCollectorRole) { 
+            setRoleAssignmentError("Please select a collector and a role."); 
+            return; 
+        }
+        
+        // --- UPDATED LOGIC: Removed the block preventing 'Admin' role assignment ---
+        // The backend Cloud Function already handles setting the custom claim,
+        // so this client-side block was redundant and limiting.
+        
         setIsRoleAssignmentLoading(true);
         setRoleAssignmentError(null);
         setRoleAssignmentSuccess(null);
         try {
             const collectorRef = doc(db, 'collectors', selectedCollectorId);
-            await setDoc(collectorRef, { role: selectedCollectorRole }, { merge: true });
+            await updateDoc(collectorRef, { role: selectedCollectorRole }); // Use updateDoc instead of setDoc with merge
             setRoleAssignmentSuccess(`Role for collector updated successfully!`);
-            fetchCollectorsForRoleAssignment();
+            fetchCollectorsForRoleAssignment(); // Refresh the list to show the new role
             setTimeout(() => setRoleAssignmentSuccess(null), 3000);
-        } catch (error) { console.error("Error assigning role:", error); setRoleAssignmentError("Failed to assign role.");
-        } finally { setIsRoleAssignmentLoading(false); }
+        } catch (error) { 
+            console.error("Error assigning role:", error); 
+            setRoleAssignmentError("Failed to assign role.");
+        } finally { 
+            setIsRoleAssignmentLoading(false); 
+        }
     };
 
     const selectedRolePermissions = permissionsData.find(p => p.id === selectedRole)?.permissions;

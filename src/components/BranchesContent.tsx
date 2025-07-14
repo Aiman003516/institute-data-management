@@ -250,7 +250,7 @@ const BranchesContent: React.FC = () => {
                     <div className="p-4 rounded-xl shadow-2xl w-full max-w-md border bg-white/95" dir="rtl">
                         <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBranch ? 'تعديل فرع' : 'إضافة فرع جديد'}</h2>
                         <form onSubmit={handleFormSubmit} className="space-y-px">
-                            <input name="branchCode" placeholder="كود الفرع" value={formData.branchCode} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" required />
+                            <input name="branchCode" placeholder="كود الفرع" value={formData.branchCode} className="w-full px-2 py-1 text-sm border rounded-none bg-gray-100 cursor-not-allowed" required disabled />
                             <input name="branchName" placeholder="اسم الفرع" value={formData.branchName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" required />
                             <input name="city" placeholder="المدينة" value={formData.city} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />
                             <input name="address" placeholder="العنوان" value={formData.address} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />

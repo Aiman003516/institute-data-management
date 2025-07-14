@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, serverTimestamp, writeBatch, getDoc } from 'firebase/firestore';
 import Papa, { type ParseResult } from 'papaparse';
 import * as XLSX from 'xlsx';
 import InfoModal from './common/InfoModal';

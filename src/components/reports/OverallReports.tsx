@@ -1,7 +1,7 @@
 // src/components/reports/OverallReports.tsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../../firebase';
-import { collection, query, getDocs } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 
 import AllStudentsReport from './AllStudentsReport';
@@ -40,6 +40,8 @@ interface Batch {
     id: string;
     sessionName: string;
     courseCost: number;
+    monthlyInstallment: number;
+    finalInstallment: number;
     batchSymbol: string;
     sessionDuration: string;
 }
@@ -95,6 +97,8 @@ const OverallReports: React.FC = () => {
                     id: doc.id,
                     sessionName: doc.data().sessionName || 'N/A',
                     courseCost: doc.data().courseCost || 0,
+                    monthlyInstallment: doc.data().monthlyInstallment || 0,
+                    finalInstallment: doc.data().finalInstallment || 0,
                     batchSymbol: doc.data().batchSymbol || '',
                     sessionDuration: doc.data().sessionDuration || '',
                 } as Batch)));
@@ -145,7 +149,7 @@ const OverallReports: React.FC = () => {
             case 'fullStudentReport':
                 return <FullStudentReport students={students} />;
             case 'studentAccountStatement':
-                 return <StudentStatementReport students={students} />;
+                 return <StudentStatementReport />;
             default:
                 return <p className="text-center py-8 text-gray-500">الرجاء اختيار تقرير لعرضه.</p>;
         }

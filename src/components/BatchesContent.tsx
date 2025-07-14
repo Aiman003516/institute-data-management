@@ -102,11 +102,7 @@ const BatchesContent: React.FC = () => {
                 const totalInstallmentsExcludingLast = monthlyInstallment * (sessionDurationMonths - 1);
                 const calculatedFinalInstallment = courseCost - totalInstallmentsExcludingLast;
                 setFormData(prev => ({ ...prev, finalInstallment: Math.max(0, calculatedFinalInstallment) }));
-            } else if (courseCost > 0 && monthlyInstallment > 0 && sessionDurationMonths === 0) {
-                 // If duration is 0 but cost and monthly installment exist, final installment is course cost
-                 setFormData(prev => ({ ...prev, finalInstallment: courseCost }));
-            }
-             else {
+            } else {
                 setFormData(prev => ({ ...prev, finalInstallment: 0 }));
             }
         };
@@ -330,7 +326,7 @@ const BatchesContent: React.FC = () => {
                         <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBatch ? 'تعديل دفعة' : 'إضافة دفعة جديدة'}</h2>
                         <form onSubmit={handleFormSubmit} className="space-y-px">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
-                                <input name="batchCode" placeholder="كود الدفعه" value={formData.batchCode} onChange={handleInputChange} className="px-2 py-1 text-sm border" required />
+                                <input name="batchCode" placeholder="كود الدفعه" value={formData.batchCode} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" required disabled />
                                 <input name="batchSymbol" placeholder="رمز الدفعه" value={formData.batchSymbol} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
                                 <div className="md:col-span-2">
                                     <input name="sessionName" placeholder="اسم الدورة" value={formData.sessionName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />

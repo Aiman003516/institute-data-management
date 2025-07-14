@@ -1,8 +1,10 @@
 // src/pages/LoginPage.tsx
 import React, { useState } from 'react';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+// REMOVED: createUserWithEmailAndPassword, doc, setDoc, getDoc, deleteDoc
+// ADDED: getFunctions, httpsCallable
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { auth } from '../firebase'; // db is no longer needed here
 import { useNavigate } from 'react-router-dom';
 
 const LoginPage: React.FC = () => {
@@ -11,10 +13,13 @@ const LoginPage: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [invitationCode, setInvitationCode] = useState(''); // State for the invitation code
+    const [invitationCode, setInvitationCode] = useState('');
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
+
+    // Get a reference to the Cloud Functions instance
+    const functions = getFunctions();
 
     const handleAuthAction = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -22,6 +27,7 @@ const LoginPage: React.FC = () => {
         setError('');
 
         if (isLogin) {
+            // --- Login logic (unchanged) ---
             try {
                 await signInWithEmailAndPassword(auth, email, password);
                 navigate('/');
@@ -31,7 +37,7 @@ const LoginPage: React.FC = () => {
                 setIsLoading(false);
             }
         } else {
-            // --- Secure Signup Logic ---
+            // --- Secure Signup Logic (UPDATED) ---
             if (password !== confirmPassword) {
                 setError("Passwords do not match.");
                 setIsLoading(false);
@@ -44,43 +50,23 @@ const LoginPage: React.FC = () => {
             }
 
             try {
-                // 1. Verify the invitation code first
-                const inviteRef = doc(db, 'invitations', 'initial-admin-invite');
-                const inviteSnap = await getDoc(inviteRef);
-
-                if (!inviteSnap.exists() || inviteSnap.data().code !== invitationCode) {
-                    setError("Invalid invitation code.");
-                    setIsLoading(false);
-                    return;
-                }
-
-                // 2. If code is valid, create the user
-                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                const user = userCredential.user;
-
-                // 3. Save this first user as an Admin in the 'collectors' collection
-                await setDoc(doc(db, 'collectors', user.uid), {
-                    collectorName: nameAr,
-                    email: user.email,
-                    role: 'Admin', // Assign the Admin role
-                    createdBy: user.uid, // The user created themselves
-                    createdAt: new Date(),
-                    branchId: 'main', // Assign a default or placeholder branch ID
+                // 1. Call the secure Cloud Function to handle creation
+                const createAdmin = httpsCallable(functions, 'createAdminUserWithInvite');
+                await createAdmin({
+                    email,
+                    password,
+                    nameAr,
+                    invitationCode
                 });
 
-                // 4. Delete the invitation code so it cannot be used again
-                await deleteDoc(inviteRef);
+                // 2. After successful creation on the backend, sign the user in on the client
+                await signInWithEmailAndPassword(auth, email, password);
 
                 navigate('/');
                 
             } catch (err: any) {
-                if (err.code === 'auth/email-already-in-use') {
-                    setError('This email address is already in use.');
-                } else if (err.code === 'auth/weak-password') {
-                    setError('Password should be at least 6 characters long.');
-                } else {
-                    setError('Failed to create account. Please try again.');
-                }
+                // Handle errors returned from the Cloud Function
+                setError(err.message || 'Failed to create account. Please try again.');
             } finally {
                 setIsLoading(false);
             }
