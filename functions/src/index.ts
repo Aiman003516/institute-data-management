@@ -154,14 +154,14 @@ const getBaseCss = () => `
         .color-green { 
             color: #16a34a; 
         }
-        .even-row { 
+        .even-row:nth-child(even) { 
             background-color: #f9fafb !important; 
         }
     </style>
 `;
 
 
-// --- [UPDATED] HELPER for FullStudentReport ---
+// --- HELPER for FullStudentReport ---
 const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
     const tableRows = reportData.map((entry, index) => `
         <tr class="even-row">
@@ -174,13 +174,14 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
         </tr>
     `).join('');
     
+    const finalBalance = reportData.length > 0 ? reportData[reportData.length - 1].runningBalance : 0;
     const tableFooter = `
         <tfoot class="table-header">
             <tr>
                 <td class="cell font-semibold text-center" colspan="3">الإجمالي</td>
-                <td class="cell font-semibold color-orange">${(studentInfo.courseCost || 0).toLocaleString()}</td>
+                <td class="cell font-semibold color-orange">${(studentInfo.totalDebit || 0).toLocaleString()}</td>
                 <td class="cell font-semibold color-green">${(studentInfo.totalCredit || 0).toLocaleString()}</td>
-                <td class="cell font-semibold">${(studentInfo.finalBalance || 0).toLocaleString()}</td>
+                <td class="cell font-semibold">${finalBalance.toLocaleString()}</td>
             </tr>
         </tfoot>
     `;
@@ -388,7 +389,7 @@ const generatePdfFromHtml = async (htmlContent: string, landscape = false) => {
     }
 };
 
-// --- [UPDATED] Full Student Report PDF Function ---
+// --- Full Student Report PDF Function ---
 export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
     if (!request.auth) {
         throw new HttpsError("unauthenticated", "You must be logged in.");
@@ -405,62 +406,54 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
 
         const batchDoc = student.batchId ? await db.collection('batches').doc(student.batchId).get() : null;
         const branchDoc = student.branchId ? await db.collection('branches').doc(student.branchId).get() : null;
-
-        const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
-        const rawTransactions = transactionsSnapshot.docs.map(doc => doc.data());
-
-        const settingsDoc = await db.collection('settings').doc('system').get();
-        const monthlyDebitSetting = settingsDoc.exists ? (settingsDoc.data()!.monthlyDebit || 0) : 0;
-        const installmentPaymentDateSetting = settingsDoc.exists ? (settingsDoc.data()!.installmentPaymentDate || 1) : 1;
         
-        const courseCost = student.courseCost || 0;
-        const sessionDurationMonths = batchDoc?.exists ? parseInt(batchDoc.data()!.sessionDuration || '0', 10) : 0;
-
-        const installmentSchedule: any[] = [];
-        if (sessionDurationMonths > 0 && courseCost > 0) {
+        // 1. Generate Debit entries (Installments) from Batch info
+        const installmentEntries: any[] = [];
+        const batchData = batchDoc?.data();
+        if (batchData) {
+            const monthlyInstallment = batchData.monthlyInstallment || 0;
+            const finalInstallment = batchData.finalInstallment || 0;
+            const sessionDurationMonths = parseInt(batchData.sessionDuration || '0', 10);
             const enrollmentDate = new Date(student.enrollmentDate);
-            if (!isNaN(enrollmentDate.getTime())) {
-                for (let i = 0; i < sessionDurationMonths; i++) {
+
+            if (!isNaN(enrollmentDate.getTime()) && monthlyInstallment > 0 && sessionDurationMonths > 0) {
+                 const settingsDoc = await db.collection('settings').doc('system').get();
+                 const installmentPaymentDateSetting = settingsDoc.exists ? (settingsDoc.data()!.installmentPaymentDate || 1) : 1;
+
+                for (let i = 0; i < sessionDurationMonths - 1; i++) {
                     const installmentDate = new Date(enrollmentDate);
-                    installmentDate.setDate(installmentPaymentDateSetting);
                     installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
-                    let installmentAmount = monthlyDebitSetting;
-                    if (i === sessionDurationMonths - 1) {
-                        const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
-                        installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
-                    }
-                    installmentSchedule.push({
-                        date: installmentDate.toISOString().split('T')[0],
-                        description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`,
-                        debit: installmentAmount,
-                        credit: 0,
-                    });
+                    installmentDate.setDate(installmentPaymentDateSetting);
+                    installmentEntries.push({ type: 'debit', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: monthlyInstallment, credit: 0 });
+                }
+                if (finalInstallment > 0) {
+                    const finalInstallmentDate = new Date(enrollmentDate);
+                    finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
+                    finalInstallmentDate.setDate(installmentPaymentDateSetting);
+                    installmentEntries.push({ type: 'debit', date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0 });
                 }
             }
         }
 
-        const allEntries = [...installmentSchedule, ...rawTransactions].sort((a, b) => {
-            const dateA = new Date(a.transactionDate || a.date).getTime();
-            const dateB = new Date(b.transactionDate || b.date).getTime();
-            return dateA - dateB;
+        // 2. Get Credit entries (Payments) from Transactions
+        const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
+        const paymentEntries = transactionsSnapshot.docs.map(docSnap => {
+            const t = docSnap.data();
+            return { type: 'credit', date: t.transactionDate, description: t.description || t.collectionMethod, debit: 0, credit: t.credit || 0 };
         });
 
+        // 3. Combine, sort, and calculate running balance
+        const allEntries = [...installmentEntries, ...paymentEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+            
         let runningBalance = 0;
-        const reportData = allEntries.map(entry => {
-            const debit = entry.debit || 0;
-            const credit = entry.credit || 0;
-            runningBalance += (debit - credit);
-            return {
-                date: entry.transactionDate || entry.date,
-                description: entry.description || entry.collectionMethod || 'N/A',
-                debit: debit,
-                credit: credit,
-                runningBalance: runningBalance
-            };
+        const reportData = allEntries.map(entry => { 
+            runningBalance += (entry.debit - entry.credit); 
+            return { ...entry, runningBalance }; 
         });
 
+        // 4. Prepare header and summary info
+        const totalDebit = reportData.reduce((sum, entry) => sum + entry.debit, 0);
         const totalCredit = reportData.reduce((sum, entry) => sum + entry.credit, 0);
-        const finalBalance = reportData.length > 0 ? reportData[reportData.length - 1].runningBalance : 0;
 
         const studentInfo = {
             fullName: student.fullName || 'N/A',
@@ -470,13 +463,14 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
             courseName: batchDoc?.exists ? batchDoc.data()!.sessionName : 'N/A',
             enrollmentDate: student.enrollmentDate || '-',
             courseCost: student.courseCost || 0,
+            totalDebit: totalDebit,
             totalCredit: totalCredit,
-            finalBalance: finalBalance,
         };
         
         const html = generateHtmlForPdf(studentInfo, reportData);
         const base64Pdf = await generatePdfFromHtml(html);
         return { pdf: base64Pdf };
+
     } catch (error) {
         logger.error("Error in generateStudentReportPdf:", error);
         throw new HttpsError("internal", "An unexpected error occurred while creating the full student report PDF.");

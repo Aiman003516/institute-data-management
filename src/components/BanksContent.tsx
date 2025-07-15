@@ -166,14 +166,6 @@ const BanksContent: React.FC = () => {
 
     const validBanks = useMemo(() => banks.filter(bank => bank && bank.id), [banks]);
     
-    const openAddNewModal = () => {
-        if (!canAdd) return;
-        setEditingBank(null);
-        setFormData(initialFormData);
-        setFormError(null);
-        setIsFormOpen(true);
-    };
-    
     const handleDoubleClickEdit = (bank: Bank) => {
         if (!canEdit) return;
         if (!bank || !bank.id) return;
@@ -260,9 +252,6 @@ const BanksContent: React.FC = () => {
                     <div className="flex items-center gap-x-2">
                         {canBulkAdd && (
                             <button onClick={() => setIsBulkAddOpen(true)} className="bg-theme-accent-green text-white py-1 px-3 rounded-md text-sm font-semibold">إضافة جماعية</button>
-                        )}
-                        {canAdd && (
-                            <button onClick={openAddNewModal} className="bg-delft-blue text-white py-1 px-3 rounded-md text-sm font-semibold hover:bg-polynesian-blue">إضافة إدخال</button>
                         )}
                     </div>
                 </div>
@@ -373,7 +362,7 @@ const BanksContent: React.FC = () => {
 // --- Bulk Add Banks Modal (Complete Code, now supports Excel and custom fields) ---
 const BANK_SYSTEM_FIELDS = [
     { key: 'transactionDate', label: 'تاريخ العملية', required: true, type: 'date' },
-    { key: 'details', label: 'التفاصيل / البيان', required: true, type: 'string' },
+    { key: 'details', label: 'بيان العملية', required: true, type: 'string' },
     { key: 'transactionType', label: 'نوع العملية', required: true, type: 'string', options: ['Deposit', 'Withdrawal', 'Transfer', 'Other', 'إيداع', 'سحب', 'تحويل', 'أخرى'] },
     { key: 'debit', label: 'مدين', required: false, type: 'number' },
     { key: 'credit', label: 'دائن', required: false, type: 'number' },
@@ -383,7 +372,7 @@ const getSuggestedBankMapping = (csvHeaders: string[]): { [key: string]: string 
     const newMapping: { [key: string]: string } = {};
     const matchingPatterns: { [key: string]: RegExp } = {
         transactionDate: /date|تاريخ|تاريخ العملية/i,
-        details: /details|بيان|تفاصيل/i,
+        details: /details|بيان|تفاصيل|بيان العملية/i,
         transactionType: /type|نوع|نوع العملية/i,
         debit: /debit|مدين/i,
         credit: /credit|دائن/i,

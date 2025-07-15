@@ -7,12 +7,12 @@ import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 
-// --- [UPDATED] Interfaces ---
+// --- Interfaces ---
 interface Student { id: string; fullName: string; status: 'Active' | 'Inactive'; branchId: string; nationalId?: string; phone?: string; enrollmentDate: string; remainingBalance: number; createdBy: string; courseCost: number; monthlyInstallment: number; scholarshipAmount?: number; batchId: string; }
-interface Batch { id:string; sessionName:string; batchSymbol:string; courseCost:number; monthlyInstallment:number; sessionDuration:string; }
+interface Batch { id:string; sessionName:string; batchSymbol:string; courseCost:number; monthlyInstallment:number; finalInstallment: number; sessionDuration:string; }
 interface Branch { id:string; branchName:string; }
 interface Transaction { id:string; studentId:string; transactionDate:string; credit:number; debit:number; collectionMethod:string; description?:string; }
-interface ReportEntry { type:'installment'|'transaction'; date:string; description:string; debit:number; credit:number; runningBalance:number; originalId?:string; }
+interface ReportEntry { type:'debit'|'credit'; date:string; description:string; debit:number; credit:number; runningBalance:number; originalId?:string; }
 
 // --- Icons (remain the same) ---
 const ReportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
@@ -37,7 +37,13 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
     const [isPrinting, setIsPrinting] = useState(false);
 
     const studentOptions = useMemo(() => {
-        return [ { value: '', label: 'اختر طالباً لعرض التقرير الكامل' }, ...allStudents.map(s => ({ value: s.id, label: `${s.fullName} (${s.nationalId || 'N/A'})` })) ];
+        return [
+            { value: '', label: '' },
+            ...allStudents.map(s => ({
+                value: s.id,
+                label: `${s.fullName} - (الهوية: ${s.nationalId || 'N/A'}) - (الهاتف: ${s.phone || 'N/A'})`
+            }))
+        ];
     }, [allStudents]);
 
     useEffect(() => {
@@ -51,69 +57,74 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
             const studentDoc = await getDoc(doc(db, 'students', studentId));
             if (!studentDoc.exists()) { console.error("Student not found!"); return null; }
             const student = studentDoc.data() as Student;
+
             let batch: Batch | null = null;
-            if (student.batchId && typeof student.batchId === 'string' && student.batchId.trim() !== '') { const batchDoc = await getDoc(doc(db, 'batches', student.batchId)); batch = batchDoc.exists() ? batchDoc.data() as Batch : null; }
-            let branch: Branch | null = null;
-            if (student.branchId && typeof student.branchId === 'string' && student.branchId.trim() !== '') { const branchDoc = await getDoc(doc(db, 'branches', student.branchId)); branch = branchDoc.exists() ? branchDoc.data() as Branch : null; }
-            const transactionsQuery = query(collection(db, 'transactions'), where('studentId', '==', studentId), orderBy('transactionDate', 'asc'));
-            const transactionsSnapshot = await getDocs(transactionsQuery);
-            const rawTransactions = transactionsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
-            const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
-            const monthlyDebitSetting = settingsDoc.exists() ? (settingsDoc.data().monthlyDebit || 0) : 0;
-            const installmentPaymentDateSetting = settingsDoc.exists() ? (settingsDoc.data().installmentPaymentDate || 1) : 1;
-            const courseCost = student.courseCost || 0;
-            const sessionDurationMonths = parseInt(batch?.sessionDuration || '0', 10);
+            if (student.batchId) {
+                const batchDoc = await getDoc(doc(db, 'batches', student.batchId));
+                batch = batchDoc.exists() ? batchDoc.data() as Batch : null;
+            }
             
-            const installmentSchedule: Omit<ReportEntry, 'runningBalance'>[] = [];
-            if (sessionDurationMonths > 0 && courseCost > 0) {
-                const enrollmentDate = new Date(student.enrollmentDate);
-                if (!isNaN(enrollmentDate.getTime())) {
-                    for (let i = 0; i < sessionDurationMonths; i++) {
-                        const installmentDate = new Date(enrollmentDate);
-                        installmentDate.setDate(installmentPaymentDateSetting);
-                        installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
-                        let installmentAmount = monthlyDebitSetting;
-                        if (i === sessionDurationMonths - 1) {
-                            const prevInstallmentsTotal = monthlyDebitSetting * (sessionDurationMonths - 1);
-                            installmentAmount = Math.max(0, courseCost - prevInstallmentsTotal);
-                        }
-                        installmentSchedule.push({ type: 'installment', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: installmentAmount, credit: 0 });
-                    }
-                }
+            let branch: Branch | null = null;
+            if (student.branchId) {
+                const branchDoc = await getDoc(doc(db, 'branches', student.branchId));
+                branch = branchDoc.exists() ? branchDoc.data() as Branch : null;
             }
 
-            const allEntries: Omit<ReportEntry, 'runningBalance'>[] = [ 
-                ...installmentSchedule, 
-                ...rawTransactions.map(t => ({ 
-                    type: 'transaction' as 'transaction', 
-                    date: t.transactionDate, 
-                    description: t.description || t.collectionMethod, 
-                    debit: t.debit || 0, 
-                    credit: t.credit || 0, 
-                    originalId: t.id, 
-                })), 
-            ].sort((a, b) => { 
-                const dateComparison = new Date(a.date).getTime() - new Date(b.date).getTime(); 
-                if (dateComparison === 0) { return (a.debit > 0 && b.credit > 0) ? -1 : (a.credit > 0 && b.debit > 0) ? 1 : 0; } 
-                return dateComparison; 
+            // 1. Generate Debit entries (Installments)
+            const installmentEntries: Omit<ReportEntry, 'runningBalance'>[] = [];
+            const monthlyInstallment = batch?.monthlyInstallment || 0;
+            const finalInstallment = batch?.finalInstallment || 0;
+            const sessionDurationMonths = parseInt(batch?.sessionDuration || '0', 10);
+            const enrollmentDate = new Date(student.enrollmentDate);
+
+            if (!isNaN(enrollmentDate.getTime()) && monthlyInstallment > 0 && sessionDurationMonths > 0) {
+                 const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
+                 const installmentPaymentDateSetting = settingsDoc.exists() ? (settingsDoc.data().installmentPaymentDate || 1) : 1;
+                
+                // Regular installments
+                for (let i = 0; i < sessionDurationMonths - 1; i++) {
+                    const installmentDate = new Date(enrollmentDate);
+                    installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
+                    installmentDate.setDate(installmentPaymentDateSetting);
+                    installmentEntries.push({ type: 'debit', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: monthlyInstallment, credit: 0, originalId: `inst-${i}` });
+                }
+                // Final installment
+                const finalInstallmentDate = new Date(enrollmentDate);
+                finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
+                finalInstallmentDate.setDate(installmentPaymentDateSetting);
+                installmentEntries.push({ type: 'debit', date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0, originalId: 'inst-final' });
+            }
+
+            // 2. Get Credit entries (Payments)
+            const transactionsQuery = query(collection(db, 'transactions'), where('studentId', '==', studentId), orderBy('transactionDate', 'asc'));
+            const transactionsSnapshot = await getDocs(transactionsQuery);
+            const paymentEntries: Omit<ReportEntry, 'runningBalance'>[] = transactionsSnapshot.docs.map(docSnap => {
+                const t = docSnap.data() as Transaction;
+                return { type: 'credit', date: t.transactionDate, description: t.description || t.collectionMethod, debit: 0, credit: t.credit || 0, originalId: docSnap.id };
             });
 
+            // 3. Combine, sort, and calculate running balance
+            const allEntries = [...installmentEntries, ...paymentEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+            
             let runningBalance = 0;
             const finalReportEntries = allEntries.map(entry => { 
                 runningBalance += (entry.debit - entry.credit); 
                 return { ...entry, runningBalance }; 
             });
 
+            // 4. Prepare header and summary info
+            const totalDebit = finalReportEntries.reduce((sum, entry) => sum + entry.debit, 0);
             const totalCredit = finalReportEntries.reduce((sum, entry) => sum + entry.credit, 0);
-
+            
             const studentReportHeader = { 
                 fullName: student.fullName, 
                 nationalId: student.nationalId || '-', 
                 phone: student.phone || '-', 
                 branchName: branch?.branchName || 'N/A', 
                 courseName: batch?.sessionName || 'N/A', 
-                courseCost: courseCost, 
+                courseCost: student.courseCost || 0, 
                 enrollmentDate: student.enrollmentDate,
+                totalDebit: totalDebit,
                 totalCredit: totalCredit,
             };
 
@@ -197,15 +208,43 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
     };
 
     const handleExportToExcel = () => {
-         if (!reportData || !studentInfo) return;
-         const dataForExcel: any[][] = [['تقرير الطالب الكامل'], [], ['اسم الطالب:', studentInfo.fullName], ['الهوية الوطنية:', studentInfo.nationalId], [], ['#', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد التراكمي']];
-         reportData.forEach((entry, index) => { dataForExcel.push([ index + 1, entry.date, entry.description, entry.debit > 0 ? entry.debit : '-', entry.credit > 0 ? entry.credit : '-', entry.runningBalance, ]); });
-         const ws = XLSX.utils.aoa_to_sheet(dataForExcel);
-         ws['!view'] = { RTL: true };
-         const wb = XLSX.utils.book_new();
-         XLSX.utils.book_append_sheet(wb, ws, "Full Student Report");
-         XLSX.writeFile(wb, `Student-Report-${studentInfo.fullName}.xlsx`);
-         setIsExportMenuOpen(false);
+        if (!reportData || !studentInfo) return;
+
+        const headerData = [
+            ['تقرير الطالب الكامل'],
+            [],
+            ['اسم الطالب:', studentInfo.fullName, '', 'الهوية الوطنية:', studentInfo.nationalId || '-'],
+            ['رقم الهاتف:', studentInfo.phone || '-', '', 'الفرع:', studentInfo.branchName || 'N/A'],
+            ['اسم الكورس:', studentInfo.courseName || 'N/A', '', 'تاريخ الإلتحاق:', studentInfo.enrollmentDate || '-'],
+            ['تكلفة الكورس:', studentInfo.courseCost.toLocaleString(), '', '', ''],
+            [],
+        ];
+
+        const tableHeader = ['#', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد التراكمي'];
+        
+        const tableRows = reportData.map((entry, index) => [
+            index + 1,
+            entry.date,
+            entry.description,
+            entry.debit > 0 ? entry.debit : '-',
+            entry.credit > 0 ? entry.credit : '-',
+            entry.runningBalance,
+        ]);
+
+        const finalBalance = reportData.length > 0 ? reportData[reportData.length - 1].runningBalance : 0;
+        const footerData = [
+            [],
+            ['', '', 'الإجمالي', studentInfo.totalDebit.toLocaleString(), studentInfo.totalCredit.toLocaleString(), finalBalance.toLocaleString()]
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet([...headerData, tableHeader, ...tableRows, ...footerData]);
+        ws['!view'] = { RTL: true };
+        ws['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 25 }, { wch: 15 }, { wch: 15 }, { wch: 20 }];
+        
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Full Student Report");
+        XLSX.writeFile(wb, `Student-Report-${studentInfo.fullName}.xlsx`);
+        setIsExportMenuOpen(false);
     };
 
     return (
@@ -214,8 +253,12 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 <h3 className="text-xl font-bold text-theme-dark-primary mb-4 text-center">تقرير الطالب الكامل</h3>
                 <p className="text-gray-600 mb-6 text-center">اختر طالباً من القائمة أدناه لعرض تقريره الكامل.</p>
                 <div className="max-w-md mx-auto mb-6">
-                    <label htmlFor="student-select" className="block text-sm font-medium text-gray-700 mb-1">اختر الطالب:</label>
-                    <SearchableSelect options={studentOptions} value={selectedStudentId || ''} onChange={(value) => setSelectedStudentId(value === '' ? null : value)} placeholder="ابحث عن طالب بالاسم أو الهوية..." />
+                    <SearchableSelect
+                        options={studentOptions}
+                        value={selectedStudentId || ''}
+                        onChange={(value) => setSelectedStudentId(value === '' ? null : value)}
+                        placeholder="ابحث عن طالب بالاسم، الهوية، أو الهاتف..."
+                    />
                 </div>
                 <div className="text-center">
                     <button onClick={handleGenerateReport} disabled={!selectedStudentId || isLoadingReport} className="flex items-center mx-auto bg-delft-blue text-white font-bold py-2.5 px-6 rounded-lg hover:bg-polynesian-blue transition-colors shadow-lg disabled:bg-gray-400">
@@ -255,12 +298,12 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                 <h2 className="text-sm font-semibold text-theme-dark-primary mt-1"> {studentInfo.fullName}</h2>
                             </div>
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-2 gap-y-1 text-xs bg-gray-50 p-2 rounded-lg mb-4">
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>الهوية:</strong> {studentInfo.nationalId}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>الهاتف:</strong> {studentInfo.phone}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>الفرع:</strong> {studentInfo.branchName}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>اسم الكورس:</strong> {studentInfo.courseName}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>تكلفة الكورس:</strong> {(studentInfo.courseCost || 0).toLocaleString()}</div>
-                                <div className="flex justify-between items-center px-1 py-[0.1rem]"><strong>تاريخ الإلتحاق:</strong> {studentInfo.enrollmentDate}</div>
+                                <div><strong>الهوية:</strong> {studentInfo.nationalId}</div>
+                                <div><strong>الهاتف:</strong> {studentInfo.phone}</div>
+                                <div><strong>الفرع:</strong> {studentInfo.branchName}</div>
+                                <div><strong>اسم الكورس:</strong> {studentInfo.courseName}</div>
+                                <div><strong>تكلفة الكورس:</strong> {(studentInfo.courseCost || 0).toLocaleString()}</div>
+                                <div><strong>تاريخ الإلتحاق:</strong> {studentInfo.enrollmentDate}</div>
                             </div>
                             {reportData.length > 0 ? (
                                 <table className="w-full text-[0.65rem] text-right border-collapse border border-gray-300">
@@ -276,7 +319,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                     </thead>
                                     <tbody>
                                         {reportData.map((entry, index) => (
-                                            <tr key={entry.originalId || `${entry.type}-${entry.date}-${index}-${entry.debit}-${entry.credit}`} className="even:bg-gray-50">
+                                            <tr key={`${entry.originalId}-${index}`} className="even:bg-gray-50">
                                                 <td className="border border-gray-300 p-1 text-center">{index + 1}</td>
                                                 <td className="border border-gray-300 p-1">{entry.date}</td>
                                                 <td className="border border-gray-300 p-1">{entry.description}</td>
@@ -289,7 +332,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                     <tfoot className="bg-gray-200 font-bold text-gray-800">
                                         <tr>
                                             <td colSpan={3} className="border border-gray-300 p-1 text-center">الإجمالي</td>
-                                            <td className="border border-gray-300 p-1 text-orange-600">{(studentInfo.courseCost || 0).toLocaleString()}</td>
+                                            <td className="border border-gray-300 p-1 text-orange-600">{(studentInfo.totalDebit || 0).toLocaleString()}</td>
                                             <td className="border border-gray-300 p-1 text-green-600">{(studentInfo.totalCredit || 0).toLocaleString()}</td>
                                             <td className="border border-gray-300 p-1">
                                                 {reportData.length > 0 ? reportData[reportData.length - 1].runningBalance.toLocaleString() : '0'}

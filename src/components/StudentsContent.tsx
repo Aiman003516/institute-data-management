@@ -301,6 +301,10 @@ const StudentsContent: React.FC = () => {
     const handleRowClick = (id: string) => { setSelectedIds((prev) => (prev.includes(id) ? prev.filter((pId) => pId !== id) : [...prev, id])); };
     const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => { setSelectedIds(e.target.checked ? students.map((s) => s.id) : []); };
     const isAllSelected = students.length > 0 && selectedIds.length === students.length;
+    
+    const currentFullName = useMemo(() => {
+        return `${formData.firstName} ${formData.secondName || ''} ${formData.familyName}`.trim().replace(/\s\s+/g, ' ');
+    }, [formData.firstName, formData.secondName, formData.familyName]);
 
     return (
         <div className="h-full" dir="rtl">
@@ -309,7 +313,7 @@ const StudentsContent: React.FC = () => {
             <div className="bg-white rounded-lg shadow-lg p-4 border">
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
-                        <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الطلاب</h2>
+                        <h2 className="text-lg font-semibold text-theme-dark-primary">شاشة الطلاب</h2>
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={() => checkReferencesAndDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
@@ -356,10 +360,10 @@ const StudentsContent: React.FC = () => {
                                         <td className="px-2">{student.branchName}</td>
                                         <td className="px-2">{student.batchName}</td>
                                         <td className="px-2 font-semibold text-red-600">{(student.remainingBalance || 0).toLocaleString()}</td>
-                                        <td className="px-2"><span className={`px-2 text-xs rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{student.status === 'Active' ? 'نشط' : 'موقف'}</span></td>
+                                        <td className="px-2"><span className={`px-2 py-0.5 text-xs rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{student.status === 'Active' ? 'نشط' : 'متوقف'}</span></td>
                                         {canDelete && (
                                             <td className="px-2 text-center space-x-1 space-x-reverse">
-                                                <button onClick={(e) => { e.stopPropagation(); checkReferencesAndDelete([student.id]); }} className="text-red-500 hover:text-red-700 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
+                                                <button onClick={(e) => { e.stopPropagation(); checkReferencesAndDelete([student.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
                                             </td>
                                         )}
                                     </tr>
@@ -372,52 +376,56 @@ const StudentsContent: React.FC = () => {
 
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-                    <div className="p-4 rounded-xl shadow-2xl w-full max-w-2xl border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingStudent ? `تعديل الطالب: ${editingStudent.fullName}` : 'إضافة طالب جديد'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-px">
-                            
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-px">
-                                <input name="firstName" placeholder="الاسم الأول" value={formData.firstName} onChange={handleInputChange} className="px-2 py-1 text-sm border" required />
-                                <input name="secondName" placeholder="الاسم الثاني" value={formData.secondName} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                                <input name="familyName" placeholder="العائلة" value={formData.familyName} onChange={handleInputChange} className="px-2 py-1 text-sm border" required />
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-px">
-                                <input name="nationalId" placeholder="الهوية" value={formData.nationalId} onChange={handleInputChange} className="px-2 py-1 text-sm border" maxLength={10} />
-                                <input name="phone" placeholder="الهاتف" value={formData.phone} onChange={handleInputChange} className="px-2 py-1 text-sm border" maxLength={10} />
-                                <input name="address" placeholder="العنوان" value={formData.address} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-px">
-                                <SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" />
-                                <SearchableSelect options={batches.map(b => ({ value: b.id, label: b.sessionName }))} value={formData.batchId} onChange={value => handleSelectChange('batchId', value)} disabled={!!editingStudent} placeholder="اختر الدفعة" />
-                                <input id="enrollmentDate" type="date" name="enrollmentDate" value={formData.enrollmentDate} onChange={e => setFormData(prev => ({...prev, enrollmentDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
-                            </div>
-                            
-                            <div>
-                                <select name="status" value={formData.status} onChange={e => handleSelectChange('status', e.target.value)} className="w-full px-2 py-1 text-sm border bg-white" required>
-                                    <option value="Active">نشط</option>
-                                    <option value="Inactive">موقف</option>
-                                </select>
-                            </div>
-
-                            <div className="border-t pt-3 mt-3">
-                                <label className="text-sm font-semibold mb-1 block">الحسابات البنكية</label>
-                                <div className="space-y-1">
-                                    {formData.bankAccounts.map((account, index) => (
-                                        <div key={index} className="flex items-center gap-1">
-                                            <input name="accountNumber" placeholder="رقم الحساب" value={account} onChange={(e) => handleBankAccountChange(index, e)} className="flex-grow px-2 py-1 text-sm border" />
-                                            <button type="button" onClick={() => removeBankAccount(index)} className="text-red-500 hover:text-red-700 disabled:text-gray-400" disabled={formData.bankAccounts.length <= 1}><RemoveIcon /></button>
-                                        </div>
-                                    ))}
+                    <div className="p-4 rounded-lg shadow-2xl w-full max-w-5xl bg-white border" dir="rtl">
+                        <h2 className="text-xl font-bold text-center text-slate-800 mb-4">
+                            {editingStudent ? `تعديل الطالب: ${editingStudent.fullName}` : 'إضافة طالب جديد'}
+                        </h2>
+                        <form onSubmit={handleFormSubmit}>
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الأول:</label><input name="firstName" value={formData.firstName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الثاني:</label><input name="secondName" value={formData.secondName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم العائلة:</label><input name="familyName" value={formData.familyName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required /></div>
+                                    </div>
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الكامل:</label><input value={currentFullName} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed" readOnly /></div>
+                                    </div>
                                 </div>
-                                <button type="button" onClick={addBankAccount} className="mt-1 text-sm text-delft-blue font-semibold hover:underline">+ إضافة حساب آخر</button>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 border-t pt-3">
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهوية:</label><input name="nationalId" value={formData.nationalId} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">العنوان:</label><input name="address" value={formData.address} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                    </div>
+                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهاتف:</label><input name="phone" value={formData.phone} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
+                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">حالة الطالب:</label>
+                                        <select name="status" value={formData.status} onChange={e => handleSelectChange('status', e.target.value)} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required>
+                                            <option value="Active">نشط</option>
+                                            <option value="Inactive">متوقف</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 border-t pt-3">
+                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
+                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الدفعة:</label><div className="flex-1"><SearchableSelect options={batches.map(b => ({ value: b.id, label: b.sessionName }))} value={formData.batchId} onChange={value => handleSelectChange('batchId', value)} disabled={!!editingStudent} placeholder="اختر الدفعة" /></div></div>
+                                </div>
+                                <div className="border-t pt-3">
+                                    <label className="text-sm font-semibold mb-1 block">الحسابات البنكية</label>
+                                    <div className="space-y-1">
+                                        {formData.bankAccounts.map((account, index) => (
+                                            <div key={index} className="flex items-center gap-1">
+                                                <input name="accountNumber" placeholder="رقم الحساب" value={account} onChange={(e) => handleBankAccountChange(index, e)} className="flex-grow px-2 py-1 text-sm border bg-gray-100 rounded-md" />
+                                                <button type="button" onClick={() => removeBankAccount(index)} className="text-red-500 hover:text-red-700 disabled:text-gray-400" disabled={formData.bankAccounts.length <= 1}><RemoveIcon /></button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <button type="button" onClick={addBankAccount} className="mt-1 text-sm text-delft-blue font-semibold hover:underline">+ إضافة حساب آخر</button>
+                                </div>
                             </div>
-
-                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
-                            <div className="flex justify-end space-x-4 space-x-reverse pt-2 border-t mt-3">
-                                <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg hover:bg-gray-100">إلغاء</button>
-                                <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg hover:bg-polynesian-blue" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
+                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 mt-3 mx-auto max-w-lg rounded-md">{formError}</p>}
+                            <div className="flex justify-end pt-3 mt-3 border-t border-gray-200">
+                                <button type="button" onClick={() => setIsFormOpen(false)} className="px-6 py-2 text-sm border border-gray-400 text-gray-700 bg-white rounded-md hover:bg-gray-100">إلغاء</button>
+                                <button type="submit" className="px-6 py-2 ml-3 text-sm bg-slate-800 text-white rounded-md hover:bg-slate-700" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
                             </div>
                         </form>
                     </div>

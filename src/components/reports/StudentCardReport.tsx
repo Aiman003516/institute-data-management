@@ -67,8 +67,11 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
 
     const studentOptions = useMemo(() => {
         return [
-            { value: '', label: 'اختر طالباً لعرض بطاقته' },
-            ...allStudents.map(s => ({ value: s.id, label: `${s.fullName} (${s.nationalId || 'N/A'})` }))
+            { value: '', label: '' },
+            ...allStudents.map(s => ({
+                value: s.id,
+                label: `${s.fullName} - (الهوية: ${s.nationalId || 'N/A'}) - (الهاتف: ${s.phone || 'N/A'})`
+            }))
         ];
     }, [allStudents]);
 
@@ -267,14 +270,11 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 </p>
 
                 <div className="max-w-md mx-auto mb-6">
-                    <label htmlFor="student-select" className="block text-sm font-medium text-gray-700 mb-1">
-                        اختر الطالب:
-                    </label>
                     <SearchableSelect
                         options={studentOptions}
                         value={selectedStudentId || ''}
                         onChange={(value) => setSelectedStudentId(value === '' ? null : value)}
-                        placeholder="ابحث عن طالب بالاسم أو الهوية..."
+                        placeholder="ابحث عن طالب بالاسم، الهوية، أو الهاتف..."
                     />
                 </div>
 

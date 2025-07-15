@@ -98,10 +98,12 @@ const BatchesContent: React.FC = () => {
             const monthlyInstallment = Number(formData.monthlyInstallment) || 0;
             const sessionDurationMonths = Number(formData.sessionDuration) || 0;
 
-            if (courseCost > 0 && monthlyInstallment > 0 && sessionDurationMonths > 0) {
+            if (courseCost > 0 && monthlyInstallment > 0 && sessionDurationMonths > 1) {
                 const totalInstallmentsExcludingLast = monthlyInstallment * (sessionDurationMonths - 1);
                 const calculatedFinalInstallment = courseCost - totalInstallmentsExcludingLast;
                 setFormData(prev => ({ ...prev, finalInstallment: Math.max(0, calculatedFinalInstallment) }));
+            } else if (sessionDurationMonths === 1) {
+                setFormData(prev => ({ ...prev, finalInstallment: courseCost }));
             } else {
                 setFormData(prev => ({ ...prev, finalInstallment: 0 }));
             }
@@ -228,14 +230,10 @@ const BatchesContent: React.FC = () => {
         const { name, value } = e.target;
         let processedValue = value;
 
-        if (name === 'sessionName') {
-            processedValue = value.replace(/[0-9]/g, '');
-        } else if (name === 'courseCost' || name === 'sessionDuration') { // Only allow editing these
-            // Allow only numbers and decimal for courseCost, only numbers for sessionDuration
+        if (['courseCost', 'sessionDuration', 'monthlyInstallment', 'finalInstallment'].includes(name)) {
             processedValue = value.replace(/[^0-9.]/g, ''); 
-        } else if (name === 'monthlyInstallment' || name === 'finalInstallment') {
-            // These fields are read-only, so their input change handler shouldn't be active
-            return;
+        } else if (name === 'sessionName') {
+            processedValue = value.replace(/[0-9]/g, '');
         }
 
         setFormData(prev => ({ ...prev, [name]: processedValue }));
@@ -256,7 +254,7 @@ const BatchesContent: React.FC = () => {
             <div className="bg-white rounded-lg shadow-lg p-4 border">
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
-                        <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الدفعات</h2>
+                        <h2 className="text-lg font-semibold text-theme-dark-primary">شاشة الدفعات</h2>
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={() => checkReferencesAndDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
@@ -322,39 +320,47 @@ const BatchesContent: React.FC = () => {
 
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-                    <div className="p-4 rounded-xl shadow-2xl w-full max-w-lg border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBatch ? 'تعديل دفعة' : 'إضافة دفعة جديدة'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-px">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
-                                <input name="batchCode" placeholder="كود الدفعه" value={formData.batchCode} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" required disabled />
-                                <input name="batchSymbol" placeholder="رمز الدفعه" value={formData.batchSymbol} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                                <div className="md:col-span-2">
-                                    <input name="sessionName" placeholder="اسم الدورة" value={formData.sessionName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
-                                </div>
-                                <input id="startDate" type="date" name="startDate" value={formData.startDate} onChange={e => setFormData(prev => ({...prev, startDate: e.target.value}))} className="w-full px-2 py-1 text-sm border" />
-                                {/* Changed placeholder to reflect "months" */}
-                                <input id="sessionDuration" name="sessionDuration" placeholder="المدة بالأشهر (مثال: 3)" value={formData.sessionDuration} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" />
-                                <fieldset className="md:col-span-2 border p-2 rounded-lg">
-                                    <legend className="text-xs font-semibold px-2">المعلومات المالية</legend>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-px">
-                                        <input type="text" name="courseCost" placeholder="تكلفة الدورة" value={formData.courseCost === 0 ? '' : formData.courseCost} onChange={handleInputChange} className="px-2 py-1 text-sm border" />
-                                        {/* Monthly Installment is now read-only */}
-                                        <input type="text" name="monthlyInstallment" placeholder="القسط الشهري (من الإعدادات)" value={formData.monthlyInstallment === 0 ? '' : formData.monthlyInstallment} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" readOnly />
-                                        {/* finalInstallment is now read-only and calculated */}
-                                        <input type="text" name="finalInstallment" placeholder="القسط الأخير (محسوب تلقائياً)" value={formData.finalInstallment === 0 ? '' : formData.finalInstallment} className="px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" readOnly />
+                    <div className="p-4 rounded-lg shadow-2xl w-full max-w-4xl bg-white border" dir="rtl">
+                        <h2 className="text-xl font-bold text-center text-slate-800 mb-3">
+                            {editingBatch ? `تعديل دفعة: ${editingBatch.sessionName}`: 'إضافة دفعة جديدة'}
+                        </h2>
+                        <form onSubmit={handleFormSubmit}>
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">كود الدفعه:</label><input name="batchCode" value={formData.batchCode} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed" required disabled /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">اسم الدورة:</label><input name="sessionName" value={formData.sessionName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">تاريخ بداية الدورة:</label><input type="date" name="startDate" value={formData.startDate} onChange={e => setFormData(prev => ({...prev, startDate: e.target.value}))} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
                                     </div>
-                                </fieldset>
-                                <div className="md:col-span-2">
-                                    <SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" />
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رمز الدفعه:</label><input name="batchSymbol" value={formData.batchSymbol} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">المدة بالاشهر:</label><input name="sessionDuration" value={formData.sessionDuration} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                    </div>
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-32 text-right font-semibold text-gray-600">تكلفة الدورة:</label>
+                                            <input type="text" name="courseCost" value={formData.courseCost === 0 ? '' : formData.courseCost} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-32 text-right font-semibold text-gray-600">القسط الشهري:</label>
+                                            <input type="text" name="monthlyInstallment" value={formData.monthlyInstallment === 0 ? '' : formData.monthlyInstallment.toLocaleString()} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed font-semibold text-blue-700" readOnly />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-32 text-right font-semibold text-gray-600">القسط الأخير:</label>
+                                            <input type="text" name="finalInstallment" value={formData.finalInstallment === 0 ? '' : formData.finalInstallment.toLocaleString()} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed font-semibold text-green-700" readOnly />
+                                        </div>
+                                    </div>
+                                    <div></div>
                                 </div>
-                                <div className="md:col-span-2">
-                                    <textarea name="description" placeholder="وصف الدفعه" value={formData.description} onChange={handleInputChange} className="w-full px-2 py-1 border text-sm" rows={2}></textarea>
+                                <div className="space-y-2 pt-2">
+                                    <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
+                                    <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">وصف الدورة:</label><textarea name="description" value={formData.description} onChange={handleInputChange} className="flex-1 px-3 py-1.5 border bg-gray-100 text-sm rounded-md" rows={2}></textarea></div>
                                 </div>
                             </div>
-                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
-                            <div className="flex justify-end space-x-4 space-x-reverse pt-2">
-                                <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
-                                <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
+                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 mt-3 mx-auto max-w-lg rounded-md">{formError}</p>}
+                            <div className="flex justify-end pt-3 mt-3 border-t border-gray-200">
+                                <button type="button" onClick={() => setIsFormOpen(false)} className="px-6 py-2 text-sm border border-gray-400 text-gray-700 bg-white rounded-md hover:bg-gray-100">إلغاء</button>
+                                <button type="submit" className="px-6 py-2 ml-3 text-sm bg-slate-800 text-white rounded-md hover:bg-slate-700" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
                             </div>
                         </form>
                     </div>

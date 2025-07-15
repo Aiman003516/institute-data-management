@@ -12,6 +12,7 @@ interface Student {
     enrollmentDate: string;
     courseCost: number;
     phone: string;
+    nationalId?: string; // Added for searchability
     batchId?: string;
     branchId?: string;
     status?: 'Active' | 'Inactive';
@@ -74,7 +75,14 @@ const StudentStatementReport: React.FC = () => {
     }, []);
 
     const studentOptions = useMemo(() => {
-        return [{ value: '', label: 'اختر طالباً...' }, ...allStudents.map(s => ({ value: s.id, label: s.fullName }))];
+        return [
+            // The empty label ensures the input is clear, showing the placeholder.
+            { value: '', label: '' }, 
+            ...allStudents.map(s => ({
+                value: s.id,
+                label: `${s.fullName} - (الهوية: ${s.nationalId || 'N/A'}) - (الهاتف: ${s.phone || 'N/A'})`
+            }))
+        ];
     }, [allStudents]);
 
     const handleStudentChange = (studentId: string) => {
@@ -187,8 +195,12 @@ const StudentStatementReport: React.FC = () => {
                 <div className="max-w-2xl mx-auto flex flex-col gap-y-4">
                     {/* Student Selector */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">الطالب:</label>
-                        <SearchableSelect options={studentOptions} value={selectedStudentId || ''} onChange={handleStudentChange} placeholder="ابحث عن طالب..." />
+                        <SearchableSelect
+                            options={studentOptions}
+                            value={selectedStudentId || ''}
+                            onChange={handleStudentChange}
+                            placeholder="ابحث عن طالب بالاسم، الهوية، أو الهاتف..."
+                        />
                     </div>
 
                     {/* Enrollment Date Display */}

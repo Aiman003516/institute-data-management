@@ -226,7 +226,7 @@ const CollectorsContent: React.FC = () => {
             <div className="bg-white rounded-lg shadow-lg p-4 border">
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
-                        <h2 className="text-lg font-semibold text-theme-dark-primary">جدول المحصلين</h2>
+                        <h2 className="text-lg font-semibold text-theme-dark-primary">شاشة المحصلين</h2>
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={() => handleDelete(selectedIds)} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>
                                 {`حذف (${selectedIds.length})`}
@@ -286,33 +286,72 @@ const CollectorsContent: React.FC = () => {
 
             {isFormOpen && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-                    <div className="p-4 rounded-xl shadow-2xl w-full max-w-lg border bg-white/95" dir="rtl">
-                        <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingCollector ? 'تعديل محصل' : 'إضافة محصل جديد'}</h2>
-                        <form onSubmit={handleFormSubmit} className="space-y-px">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px">
-                                <input name="collectorCode" placeholder="كود المحصل" value={formData.collectorCode} className="w-full px-2 py-1 text-sm border bg-gray-100 cursor-not-allowed" required disabled />
-                                <input name="collectorName" placeholder="اسم المحصل" value={formData.collectorName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required />
-                                <div className="md:col-span-2">
-                                    <input name="email" type="email" placeholder="البريد الإلكتروني" value={formData.email} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required disabled={!!editingCollector} />
+                    <div className="p-4 rounded-lg shadow-2xl w-full max-w-xl bg-white border" dir="rtl">
+                        <h2 className="text-xl font-bold text-center text-slate-800 mb-4">
+                            {editingCollector ? (
+                                <>
+                                    <span className="bg-blue-600 text-white px-2 py-1 rounded">تعديل بيانات</span>
+                                    <span className="mr-2">: {editingCollector.collectorName}</span>
+                                </>
+                            ) : (
+                                'إضافة محصل جديد'
+                            )}
+                        </h2>
+                        <form onSubmit={handleFormSubmit}>
+                            <div className="grid grid-cols-1 md:grid-cols-5 gap-x-4">
+                                
+                                <div className="md:col-span-3">
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-28 text-right font-semibold text-gray-700">كود المحصل:</label>
+                                            <input name="collectorCode" value={formData.collectorCode} className="flex-1 px-3 py-1.5 text-sm border border-gray-300 bg-gray-100 rounded-md cursor-not-allowed" required disabled />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-28 text-right font-semibold text-gray-700">اسم المحصل:</label>
+                                            <input name="collectorName" value={formData.collectorName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border border-gray-300 bg-gray-100 rounded-md" required />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-28 text-right font-semibold text-gray-700">البريد الإلكتروني:</label>
+                                            <input name="email" type="email" value={formData.email} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border border-blue-200 bg-blue-50 rounded-md" required disabled={!!editingCollector} />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-28 text-right font-semibold text-gray-700">كلمة المرور:</label>
+                                            <input type="password" name="password" value={formData.password || ''} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border border-blue-200 bg-blue-50 rounded-md" required={!editingCollector} disabled={!!editingCollector} />
+                                        </div>
+                                        <div className="flex items-center gap-x-3">
+                                            <label className="w-28 text-right font-semibold text-gray-700">الدور:</label>
+                                            <select name="role" value={formData.role} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border border-gray-300 bg-gray-100 rounded-md" required>
+                                                <option value="">اختر الدور</option>
+                                                <option value="Admin">مدير</option>
+                                                <option value="Collector">محصل</option>
+                                                <option value="Viewer">مشاهد</option>
+                                            </select>
+                                        </div>
+                                    </div>
                                 </div>
-                                <input type="password" name="password" placeholder={editingCollector ? "لا يمكن تعديل كلمة المرور هنا" : "كلمة المرور"} value={formData.password || ''} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border" required={!editingCollector} disabled={!!editingCollector} />
-                                <select name="role" value={formData.role} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border bg-white" required>
-                                    <option value="">اختر الدور</option>
-                                    <option value="Admin">مدير</option>
-                                    <option value="Collector">محصل</option>
-                                    <option value="Viewer">مشاهد</option>
-                                </select>
-                                <div className="md:col-span-2">
-                                    <select name="branchId" value={formData.branchId} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border bg-white" required>
-                                        <option value="">اختر الفرع</option>
-                                        {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
-                                    </select>
+                                
+                                <div className="md:col-span-2 pt-0.5">
+                                    <div className="flex items-center gap-x-2">
+                                        <label className="font-semibold text-gray-700">الفرع:</label>
+                                        <select name="branchId" value={formData.branchId} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border border-gray-300 bg-gray-100 rounded-md" required>
+                                            <option value="">اختر الفرع</option>
+                                            {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.branchName}</option>)}
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
-                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
-                            <div className="flex justify-end space-x-4 space-x-reverse pt-2">
-                                <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
-                                <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>
+
+                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 mt-4 mx-auto max-w-lg rounded-md">{formError}</p>}
+                            
+                            <div className="flex justify-end pt-3 mt-3 border-t border-gray-200">
+                                <div className="flex gap-x-3">
+                                    <button type="button" onClick={() => setIsFormOpen(false)} className="px-6 py-2 text-sm border border-gray-400 text-gray-700 bg-white rounded-md hover:bg-gray-100">
+                                        إلغاء
+                                    </button>
+                                    <button type="submit" className="px-6 py-2 text-sm bg-slate-800 text-white rounded-md hover:bg-slate-700" disabled={isLoading}>
+                                        {isLoading ? 'جاري الحفظ...' : 'حفظ'}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>
