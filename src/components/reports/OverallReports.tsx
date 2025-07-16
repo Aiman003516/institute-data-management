@@ -7,10 +7,10 @@ import { useAuth } from '../../context/AuthContext';
 import AllStudentsReport from './AllStudentsReport';
 import StudentsByBranchReport from './StudentsByBranchReport';
 import StudentsByCollectorReport from './StudentsByCollectorReport';
-import GenerateInstallmentsReport from './GenerateInstallmentsReport';
 import StudentStatementReport from './StudentStatementReport';
 import StudentCardReport from './StudentCardReport';
 import FullStudentReport from './FullStudentReport';
+import GenerateDailyReport from './GenerateDailyReport';
 
 // Consistent Student Interface across all components
 interface Student {
@@ -50,11 +50,11 @@ const OverallReports: React.FC = () => {
     const { permissions } = useAuth();
     const [students, setStudents] = useState<Student[]>([]);
     const [collectors, setCollectors] = useState<Collector[]>([]);
-    const [batches, setBatches] = useState<Batch[]>([]);
+    const [, setBatches] = useState<Batch[]>([]);
     const [branches, setBranches] = useState<Branch[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [selectedReport, setSelectedReport] = useState<string>('allStudents');
+    const [selectedReport, setSelectedReport] = useState<string>('dailyReport'); // CORRECTED: Set 'dailyReport' as the default
 
     const canViewReports = permissions?.reports?.view || false;
 
@@ -136,14 +136,14 @@ const OverallReports: React.FC = () => {
 
     const renderSelectedReport = () => {
         switch (selectedReport) {
+            case 'dailyReport':
+                 return <GenerateDailyReport />;
             case 'allStudents':
                 return <AllStudentsReport students={enrichedStudents} />;
             case 'studentsByBranch':
                 return <StudentsByBranchReport students={students} branches={branches} />;
             case 'studentsByCollector':
                 return <StudentsByCollectorReport students={students} collectors={collectors} branches={branches} />;
-            case 'generateInstallments':
-                return <GenerateInstallmentsReport batches={batches} />;
             case 'studentCard':
                 return <StudentCardReport students={students} />;
             case 'fullStudentReport':
@@ -174,13 +174,13 @@ const OverallReports: React.FC = () => {
                     <div className="bg-white p-4 rounded-lg shadow-sm sticky top-20">
                          <h3 className="text-lg font-bold text-theme-dark-primary mb-4 border-b pb-2">قائمة التقارير</h3>
                          <nav className="flex flex-col gap-2">
+                            <NavButton reportKey="dailyReport">التقرير اليومي</NavButton>
                             <NavButton reportKey="allStudents">تقرير أسماء الطلاب</NavButton>
                             <NavButton reportKey="studentsByBranch">تقرير الطلاب مستوى الفرع</NavButton>
                             <NavButton reportKey="studentsByCollector">تقرير الطلاب على مستوى المحصلين</NavButton>
                             <NavButton reportKey="studentCard">تقرير بطاقة الطالب</NavButton>
                             <NavButton reportKey="fullStudentReport">تقرير الطالب الكامل</NavButton>
                             <NavButton reportKey="studentAccountStatement">كشف حساب طالب</NavButton>
-                            <NavButton reportKey="generateInstallments">إنشاء الأقساط</NavButton>
                          </nav>
                     </div>
                 </aside>

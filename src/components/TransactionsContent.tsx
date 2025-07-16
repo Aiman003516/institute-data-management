@@ -345,11 +345,11 @@ const TransactionsContent: React.FC = () => {
                             <div className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
                                     <div className="space-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">كود التحصيل:</label><input name="sequence" value={formData.sequence} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed" required disabled /></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">تاريخ التحصيل:</label><input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                        <div className="flex items-center gap-x-3"><label className="font-semibold text-gray-600">كود التحصيل:</label><input name="sequence" value={formData.sequence} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed" required disabled /></div>
+                                        <div className="flex items-center gap-x-3"><label className="font-semibold text-gray-600">تاريخ التحصيل:</label><input type="date" name="transactionDate" value={formData.transactionDate} onChange={e => setFormData(prev => ({...prev, transactionDate: e.target.value}))} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
                                     </div>
                                     <div className="space-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">طريقة السداد:</label>
+                                        <div className="flex items-center gap-x-3"><label className="font-semibold text-gray-600">طريقة السداد:</label>
                                             <select name="collectionMethod" value={formData.collectionMethod} onChange={e => handleSelectChange('collectionMethod', e.target.value)} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required>
                                                 <option value="Bank Transfer">تحويل بنكي</option><option value="Cash">نقداً</option><option value="Check">شيك</option>
                                             </select>
@@ -357,21 +357,17 @@ const TransactionsContent: React.FC = () => {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 border-t pt-3">
-                                    <div className="space-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">اسم الطالب:</label><div className="flex-1"><SearchableSelect options={studentOptions} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branchOptions} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">المحصل:</label><div className="flex-1"><SearchableSelect options={collectorOptions} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" /></div></div>
-                                    </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 border-t pt-3">
+                                    <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">اسم الطالب:</label><div className="flex-1"><SearchableSelect options={studentOptions} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div></div>
+                                    <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branchOptions} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
+                                    <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">المحصل:</label><div className="flex-1"><SearchableSelect options={collectorOptions} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" /></div></div>
                                 </div>
 
                                 <div className="border-t pt-3">
                                     <h3 className="font-semibold mb-2">الحركة المالية:</h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">المبلغ المسدد:</label><input type="text" name="credit" value={formData.credit || ''} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-32 text-right font-semibold text-gray-600">البيان:</label><textarea name="description" value={formData.description || ''} onChange={handleInputChange} className="flex-1 px-3 py-1.5 border bg-gray-100 text-sm rounded-md" rows={1}></textarea></div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6">
+                                        <div className="md:col-span-1 flex items-center gap-x-3"><label className="font-semibold text-gray-600">المبلغ المسدد:</label><input type="text" name="credit" value={formData.credit || ''} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                        <div className="md:col-span-2 flex items-center gap-x-3"><label className="font-semibold text-gray-600">البيان:</label><textarea name="description" value={formData.description || ''} onChange={handleInputChange} className="flex-1 px-3 py-1.5 border bg-gray-100 text-sm rounded-md" rows={1}></textarea></div>
                                     </div>
                                 </div>
                             </div>

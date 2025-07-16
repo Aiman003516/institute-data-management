@@ -2,82 +2,101 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper function to get the user's role from their profile.
-    function getUserRole(userId) {
-      return get(/databases/$(database)/documents/collectors/$(userId)).data.role;
+    
+    // HELPER FUNCTIONS =======================================================
+    
+    // Returns true if the requesting user has the 'Admin' role via custom claims.
+    // This is the most secure and efficient way to check for an admin.
+    function isAdmin() {
+      return request.auth.token.admin == true;
+    }
+    
+    // Returns true if the requesting user is the owner of the document.
+    function isOwner(userId) {
+      return request.auth.uid == userId;
     }
 
-    // Helper function to get the permissions for a given role.
-    function getPermissions(role) {
-      return get(/databases/$(database)/documents/permissions/$(role)).data;
+    // Gets the role ('Admin', 'Collector', 'Viewer') from the user's profile document.
+    function getRole() {
+      return get(/databases/$(database)/documents/collectors/$(request.auth.uid)).data.role;
     }
 
-    // Allows the initial admin signup via Cloud Function.
+    // Checks if the user's role has a specific permission for a module (e.g., 'students', 'add').
+    function hasPermission(module, action) {
+      return get(/databases/$(database)/documents/permissions/$(getRole())).data[module][action] == true;
+    }
+    
+    
+    // RULE DEFINITIONS =======================================================
+    
+    // --- Core System Collections ---
+    
+    // The 'permissions' collection can only be read or written to by an Admin.
+    match /permissions/{roleId} {
+      allow read, write: if isAdmin();
+    }
+    
+    // The 'settings' collection can only be managed by an Admin.
+    match /settings/{docId} {
+       allow read, write: if isAdmin();
+    }
+    
+    // The 'invitations' collection is only accessible by backend Cloud Functions.
     match /invitations/{inviteId} {
-      // Deny direct client access for security. Cloud Functions bypass these rules.
       allow read, write: if false;
     }
-
-    // **FIXED RULE**: Allows Admins to manage all settings documents.
-    // This now correctly targets any document in the settings collection, like 'system'.
-    match /settings/{settingId} {
-      allow read, write: if request.auth != null && getUserRole(request.auth.uid) == 'Admin';
-    }
-
-    // Only Admins can read or modify role permissions.
-    match /permissions/{roleId} {
-       allow read, write: if request.auth != null && getUserRole(request.auth.uid) == 'Admin';
-    }
-
-    // Collectors (Users)
+    
+    // --- User Profiles (Collectors Collection) ---
     match /collectors/{userId} {
-      allow read: if request.auth != null;
-      // Creation is handled by a secure Cloud Function.
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).collectors.add == true;
-      // Allow users to update their own info, or allow edits based on role permissions.
-      allow update: if request.auth != null && (request.auth.uid == userId || getPermissions(getUserRole(request.auth.uid)).collectors.edit == true);
-      allow delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).collectors.delete == true;
+      // An Admin can read any profile. A user can always read their own profile.
+      // This is CRITICAL for the permission system to work.
+      allow read: if isAdmin() || isOwner(userId);
+      
+      // An Admin or anyone with the 'add' permission for 'collectors' can create a new user.
+      allow create: if isAdmin() || hasPermission('collectors', 'add');
+      
+      // A user can update their own profile (e.g., name). An Admin or anyone with 'edit' permission can update any profile.
+      allow update: if isAdmin() || isOwner(userId) || hasPermission('collectors', 'edit');
+      
+      // An Admin or anyone with 'delete' permission can delete a user.
+      allow delete: if isAdmin() || hasPermission('collectors', 'delete');
     }
 
-    // Branches
+    // --- Data Management Collections ---
+    
     match /branches/{branchId} {
-      allow read: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).branches.view == true;
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).branches.add == true;
-      allow update: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).branches.edit == true;
-      allow delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).branches.delete == true;
+      allow read: if isAdmin() || hasPermission('branches', 'view');
+      allow create: if isAdmin() || hasPermission('branches', 'add');
+      allow update: if isAdmin() || hasPermission('branches', 'edit');
+      allow delete: if isAdmin() || hasPermission('branches', 'delete');
     }
 
-    // Batches
     match /batches/{batchId} {
-      allow read: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).batches.view == true;
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).batches.add == true;
-      allow update: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).batches.edit == true;
-      allow delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).batches.delete == true;
+      allow read: if isAdmin() || hasPermission('batches', 'view');
+      allow create: if isAdmin() || hasPermission('batches', 'add');
+      allow update: if isAdmin() || hasPermission('batches', 'edit');
+      allow delete: if isAdmin() || hasPermission('batches', 'delete');
     }
 
-    // Students
     match /students/{studentId} {
-      allow read: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).students.view == true;
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).students.add == true;
-      allow update: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).students.edit == true;
-      allow delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).students.delete == true;
+      allow read: if isAdmin() || hasPermission('students', 'view');
+      allow create: if isAdmin() || hasPermission('students', 'add');
+      allow update: if isAdmin() || hasPermission('students', 'edit');
+      allow delete: if isAdmin() || hasPermission('students', 'delete');
     }
 
-    // Transactions
     match /transactions/{transactionId} {
-      allow read: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).transactions.view == true;
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).transactions.add == true;
-      // Let Cloud Functions handle update/delete logic within a transaction for data integrity
-      allow update, delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).transactions.delete == true;
+      allow read: if isAdmin() || hasPermission('transactions', 'view');
+      allow create: if isAdmin() || hasPermission('transactions', 'add');
+      allow update: if isAdmin() || hasPermission('transactions', 'edit');
+      allow delete: if isAdmin() || hasPermission('transactions', 'delete');
     }
-
-    // Banks
+    
     match /banks/{bankId} {
-      allow read: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).banks.view == true;
-      allow create: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).banks.add == true;
-      allow update: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).banks.edit == true;
-      allow delete: if request.auth != null && getPermissions(getUserRole(request.auth.uid)).banks.delete == true;
+      allow read: if isAdmin() || hasPermission('banks', 'view');
+      allow create: if isAdmin() || hasPermission('banks', 'add');
+      allow update: if isAdmin() || hasPermission('banks', 'edit');
+      allow delete: if isAdmin() || hasPermission('banks', 'delete');
     }
   }
 }

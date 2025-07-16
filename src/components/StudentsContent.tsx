@@ -21,7 +21,8 @@ interface CsvRow { [key: string]: any; }
 
 const initialFormData: Omit<Student, 'id' | 'createdBy' | 'createdAt' | 'fullName' | 'courseCost' | 'remainingBalance'> = {
     nationalId: '', phone: '', firstName: '', secondName: '', familyName: '', address: '',
-    enrollmentDate: '', batchId: '', branchId: '', bankAccounts: [''], status: 'Active',
+    enrollmentDate: new Date().toISOString().split('T')[0],
+    batchId: '', branchId: '', bankAccounts: [''], status: 'Active',
     monthlyInstallment: 0, scholarshipAmount: 0, paymentOrigin: '', academicStatus: '',
 };
 
@@ -204,14 +205,13 @@ const StudentsContent: React.FC = () => {
         setFormError(null);
         try {
             const batch = writeBatch(db);
-            for (const student of parsedStudents) { // Use for...of for async operations if needed inside, or just for clarity
+            for (const student of parsedStudents) { 
                 const { validationStatus, validationErrors, ...studentData } = student;
                 
-                // Fetch courseCost from batch dynamically
                 let cost = 0;
                 if (studentData.batchId) {
                     const batchRef = doc(db, 'batches', studentData.batchId);
-                    const batchSnap = await getDoc(batchRef); // Await getDoc inside loop
+                    const batchSnap = await getDoc(batchRef);
                     if (batchSnap.exists()) {
                         cost = batchSnap.data().courseCost || 0;
                     } else {
@@ -242,8 +242,7 @@ const StudentsContent: React.FC = () => {
 
     const openAddNewModal = () => {
         if (!canAdd) return;
-        const today = new Date().toISOString().split('T')[0];
-        setFormData({ ...initialFormData, enrollmentDate: today, bankAccounts: [''] });
+        setFormData({ ...initialFormData, enrollmentDate: new Date().toISOString().split('T')[0], bankAccounts: [''] });
         setIsFormOpen(true);
         setEditingStudent(null);
         setFormError(null);
@@ -340,6 +339,7 @@ const StudentsContent: React.FC = () => {
                                 <tr>
                                     <th className="px-2 w-10 text-center"><input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} /></th>
                                     <th className="px-2 text-right">الاسم الكامل</th>
+                                    <th className="px-2 text-right">تاريخ التسجيل</th>
                                     <th className="px-2 text-right">الفرع</th>
                                     <th className="px-2 text-right">الدفعة</th>
                                     <th className="px-2 text-right">الرصيد المتبقي</th>
@@ -357,6 +357,7 @@ const StudentsContent: React.FC = () => {
                                     >
                                         <td className="px-2 w-10 text-center" onClick={(e) => handleCheckboxClick(e, student.id)}><input type="checkbox" checked={selectedIds.includes(student.id)} readOnly /></td>
                                         <td className="px-2">{student.fullName}</td>
+                                        <td className="px-2">{student.enrollmentDate}</td>
                                         <td className="px-2">{student.branchName}</td>
                                         <td className="px-2">{student.batchName}</td>
                                         <td className="px-2 font-semibold text-red-600">{(student.remainingBalance || 0).toLocaleString()}</td>
@@ -382,44 +383,47 @@ const StudentsContent: React.FC = () => {
                         </h2>
                         <form onSubmit={handleFormSubmit}>
                             <div className="space-y-3">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
                                     <div className="flex flex-col gap-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الأول:</label><input name="firstName" value={formData.firstName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required /></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الثاني:</label><input name="secondName" value={formData.secondName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم العائلة:</label><input name="familyName" value={formData.familyName} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الأول:</label><input name="firstName" value={formData.firstName} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" required /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الثاني:</label><input name="secondName" value={formData.secondName} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم العائلة:</label><input name="familyName" value={formData.familyName} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" required /></div>
                                     </div>
-                                    <div className="flex flex-col gap-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الإسم الكامل:</label><input value={currentFullName} className="flex-1 px-3 py-1.5 text-sm border bg-gray-200 rounded-md cursor-not-allowed" readOnly /></div>
+                                    <div className="flex items-center">
+                                        <label className="w-24 text-right font-semibold text-gray-600">الإسم الكامل:</label><input value={currentFullName} className="flex-1 px-3 py-1 text-sm border bg-gray-200 rounded-md cursor-not-allowed" readOnly />
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 border-t pt-3">
-                                    <div className="flex flex-col gap-y-2">
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهوية:</label><input name="nationalId" value={formData.nationalId} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
-                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">العنوان:</label><input name="address" value={formData.address} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" /></div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 border-t pt-3">
+                                    <div className="md:col-span-2 flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهوية:</label><input name="nationalId" value={formData.nationalId} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">العنوان:</label><input name="address" value={formData.address} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" /></div>
                                     </div>
-                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهاتف:</label><input name="phone" value={formData.phone} onChange={handleInputChange} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
-                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">حالة الطالب:</label>
-                                        <select name="status" value={formData.status} onChange={e => handleSelectChange('status', e.target.value)} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required>
-                                            <option value="Active">نشط</option>
-                                            <option value="Inactive">متوقف</option>
-                                        </select>
+                                    <div className="flex flex-col gap-y-2">
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">رقم الهاتف:</label><input name="phone" value={formData.phone} onChange={handleInputChange} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" maxLength={10} /></div>
+                                        <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">حالة الطالب:</label>
+                                            <select name="status" value={formData.status} onChange={e => handleSelectChange('status', e.target.value)} className="flex-1 px-3 py-1.5 text-sm border bg-gray-100 rounded-md" required>
+                                                <option value="Active">نشط</option>
+                                                <option value="Inactive">متوقف</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 border-t pt-3">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 border-t pt-3">
                                     <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branches.map(b => ({ value: b.id, label: b.branchName }))} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
                                     <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">الدفعة:</label><div className="flex-1"><SearchableSelect options={batches.map(b => ({ value: b.id, label: b.sessionName }))} value={formData.batchId} onChange={value => handleSelectChange('batchId', value)} disabled={!!editingStudent} placeholder="اختر الدفعة" /></div></div>
+                                    <div className="flex items-center gap-x-3"><label className="w-24 text-right font-semibold text-gray-600">تاريخ التسجيل:</label><input type="date" name="enrollmentDate" value={formData.enrollmentDate} onChange={e => setFormData(prev => ({...prev, enrollmentDate: e.target.value}))} className="flex-1 px-3 py-1 text-sm border bg-gray-100 rounded-md" /></div>
                                 </div>
                                 <div className="border-t pt-3">
-                                    <label className="text-sm font-semibold mb-1 block">الحسابات البنكية</label>
-                                    <div className="space-y-1">
+                                    <label className="text-sm font-semibold mb-2 block">الحسابات البنكية</label>
+                                    <div className="space-y-2">
                                         {formData.bankAccounts.map((account, index) => (
-                                            <div key={index} className="flex items-center gap-1">
+                                            <div key={index} className="flex items-center gap-2">
                                                 <input name="accountNumber" placeholder="رقم الحساب" value={account} onChange={(e) => handleBankAccountChange(index, e)} className="flex-grow px-2 py-1 text-sm border bg-gray-100 rounded-md" />
-                                                <button type="button" onClick={() => removeBankAccount(index)} className="text-red-500 hover:text-red-700 disabled:text-gray-400" disabled={formData.bankAccounts.length <= 1}><RemoveIcon /></button>
+                                                <button type="button" onClick={() => removeBankAccount(index)} className="p-1 text-red-500 hover:text-red-700 disabled:text-gray-400" disabled={formData.bankAccounts.length <= 1}><RemoveIcon /></button>
                                             </div>
                                         ))}
                                     </div>
-                                    <button type="button" onClick={addBankAccount} className="mt-1 text-sm text-delft-blue font-semibold hover:underline">+ إضافة حساب آخر</button>
+                                    <button type="button" onClick={addBankAccount} className="mt-2 text-sm text-delft-blue font-semibold hover:underline">+ إضافة حساب آخر</button>
                                 </div>
                             </div>
                             {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 mt-3 mx-auto max-w-lg rounded-md">{formError}</p>}
@@ -446,10 +450,10 @@ const STUDENT_SYSTEM_FIELDS = [
     { key: 'phone', label: 'رقم الهاتف', required: false, type: 'string' },
     { key: 'address', label: 'العنوان', required: false, type: 'string' },
     { key: 'enrollmentDate', label: 'تاريخ الإلتحاق', required: false, type: 'date' },
-    { key: 'batchId', label: 'الدفعة', required: true, type: 'string' }, // Will be mapped by name, stored as ID
-    { key: 'branchId', label: 'الفرع', required: false, type: 'string' }, // Will be mapped by name, stored as ID
-    { key: 'bankAccounts', label: 'الحسابات البنكية', required: false, type: 'array' }, // Assumes comma-separated in CSV
-    { key: 'status', label: 'الحالة', required: false, type: 'string', options: ['Active', 'Inactive', 'نشط', 'متوقف'] }, // Normalized
+    { key: 'batchId', label: 'الدفعة', required: true, type: 'string' },
+    { key: 'branchId', label: 'الفرع', required: false, type: 'string' },
+    { key: 'bankAccounts', label: 'الحسابات البنكية', required: false, type: 'array' },
+    { key: 'status', label: 'الحالة', required: false, type: 'string', options: ['Active', 'Inactive', 'نشط', 'متوقف'] },
     { key: 'monthlyInstallment', label: 'القسط الشهري', required: false, type: 'number' },
     { key: 'scholarshipAmount', label: 'مبلغ المنحة', required: false, type: 'number' },
     { key: 'paymentOrigin', label: 'أصل السداد', required: false, type: 'string' },
@@ -466,7 +470,7 @@ const getSuggestedStudentMapping = (csvHeaders: string[]): { [key: string]: stri
         phone: /phone|رقم ?الهاتف|الجوال/i,
         address: /address|العنوان/i,
         enrollmentDate: /enrollment ?date|تاريخ ?الإلتحاق/i,
-        batchId: /batch|دفعة|اسم ?الدورة?|اسم ?الدبلوم/i, // Enhanced to match "اسم الدورة"
+        batchId: /batch|دفعة|اسم ?الدورة?|اسم ?الدبلوم/i,
         branchId: /branch|الفرع/i,
         bankAccounts: /bank ?accounts|الحسابات ?البنكية|رقم ?الحساب/i,
         status: /status|حالة ?الطالب/i,
@@ -519,7 +523,6 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                 resetState();
                 return;
             }
-            // Ensure headers are correctly extracted if file had a BOM or other issues
             const headers = Object.keys(jsonData[0]);
             setRawData(jsonData);
             setCsvHeaders(headers);
@@ -580,7 +583,7 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
         return rawData.map((originalRow) => {
             const student: any = { status: 'Active', customFields: {} };
             let rowValidationErrors: string[] = [];
-            const processedRowForDisplay: { [key: string]: any } = {}; // To build displayable values for preview table
+            const processedRowForDisplay: { [key: string]: any } = {};
 
             STUDENT_SYSTEM_FIELDS.forEach((field) => {
                 const csvHeader = Object.keys(mapping).find((key) => mapping[key] === field.key);
@@ -623,29 +626,26 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                         } else if (['متوقف', 'inactive'].includes(normalizedStatus)) {
                             student[field.key] = 'Inactive';
                         } else {
-                            student[field.key] = 'Active'; // Default to active if unknown
-                            if (cellValue) rowValidationErrors.push(`"الحالة" غير صالحة: ${cellValue}. (تم تعيينها إلى 'نشط')`);
+                            student[field.key] = 'Active'; 
+                            if (cellValue) rowValidationErrors.push(`"${field.label}" غير صالحة: ${cellValue}. (تم تعيينها إلى 'نشط')`);
                         }
                         processedRowForDisplay[field.key] = student[field.key] === 'Active' ? 'نشط' : 'متوقف';
                         break;
                     case 'bankAccounts':
-                        // Assuming bank accounts are comma-separated in the CSV cell
                         student[field.key] = cellValue ? cellValue.split(',').map(acc => acc.trim()).filter(acc => acc !== '') : [];
                         processedRowForDisplay[field.key] = student[field.key].join(', ');
                         break;
                     case 'enrollmentDate':
-                        // Attempt to parse date, keep as string if invalid for Firestore
                         const date = new Date(cellValue);
                         if (!isNaN(date.getTime())) {
-                            student[field.key] = date.toISOString().split('T')[0]; // YYYY-MM-DD format
+                            student[field.key] = date.toISOString().split('T')[0];
                         } else {
-                            student[field.key] = cellValue; // Keep original if invalid
-                            if (cellValue) rowValidationErrors.push(`"تاريخ الإلتحاق" غير صالح: ${cellValue}. (التنسيق المقبول: YYYY-MM-DD)`);
+                            student[field.key] = cellValue;
+                            if (cellValue) rowValidationErrors.push(`"${field.label}" غير صالح: ${cellValue}. (التنسيق المقبول: YYYY-MM-DD)`);
                         }
                         processedRowForDisplay[field.key] = student[field.key];
                         break;
                     case 'nationalId':
-                        // Basic validation for 10 digits
                         const cleanedNationalId = cellValue.replace(/[^0-9]/g, '');
                         if (cleanedNationalId.length !== 10 && cellValue !== '') {
                             rowValidationErrors.push(`"الهوية الوطنية" يجب أن تكون 10 أرقام.`);
@@ -654,7 +654,6 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                         processedRowForDisplay[field.key] = cleanedNationalId;
                         break;
                     case 'phone':
-                        // Basic validation for 10 digits starting with 0
                         const cleanedPhone = cellValue.replace(/[^0-9]/g, '');
                         if (cleanedPhone.length !== 10 && cellValue !== '') {
                             rowValidationErrors.push(`"رقم الهاتف" يجب أن يكون 10 أرقام.`);
@@ -671,15 +670,14 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                 }
             });
 
-            // Handle custom fields: any column in the original row that wasn't mapped
             Object.keys(originalRow).forEach((csvHeader) => {
                 const mappedToSystemField = Object.keys(mapping).some(key => key === csvHeader && mapping[key] !== '');
                 if (!mappedToSystemField) {
-                    const sanitizedKey = csvHeader.replace(/[.#$[\]/]/g, '_').replace(/\s/g, ''); // Sanitize for Firestore key
+                    const sanitizedKey = csvHeader.replace(/[.#$[\]/]/g, '_').replace(/\s/g, '');
                     if (originalRow[csvHeader] !== null && originalRow[csvHeader] !== undefined && String(originalRow[csvHeader]).trim() !== '') {
                          student.customFields[sanitizedKey] = String(originalRow[csvHeader]).trim();
                     }
-                    processedRowForDisplay[csvHeader] = originalRow[csvHeader]; // For display
+                    processedRowForDisplay[csvHeader] = originalRow[csvHeader]; 
                 }
             });
 
@@ -692,7 +690,7 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                 ...student,
                 validationStatus: rowValidationErrors.length === 0 ? 'صالح' : 'غير صالح',
                 validationErrors: rowValidationErrors.join('; '),
-                processedRowForDisplay: processedRowForDisplay, // Attach for easy preview
+                processedRowForDisplay: processedRowForDisplay,
             };
         });
     }, [rawData, mapping, batches, branches]);
@@ -700,7 +698,7 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
     const handleSubmit = () => {
         const studentsToAdd = processedStudents
             .filter((s) => s.validationStatus === 'صالح')
-            .map(({ validationStatus, validationErrors, processedRowForDisplay, ...student }) => student); // Exclude validation data before saving
+            .map(({ validationStatus, validationErrors, processedRowForDisplay, ...student }) => student);
 
         if (studentsToAdd.length === 0) {
             setError('لا توجد بيانات طلاب صالحة للإضافة. يرجى التحقق من مطابقة الحقول الإلزامية ومعالجة الأخطاء.');
@@ -711,22 +709,19 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
 
     const previewHeaders = useMemo(() => {
         const headersSet = new Set<string>();
-        // Add system fields that are mapped
         STUDENT_SYSTEM_FIELDS.forEach(field => {
             if (Object.values(mapping).includes(field.key)) {
                 headersSet.add(field.key);
             }
         });
-        // Add custom fields (from rawData headers that are not mapped to system fields)
         csvHeaders.forEach(csvHeader => {
-            if (!Object.values(mapping).includes(mapping[csvHeader])) { // Check if it's not mapped to a system field
+            if (!Object.values(mapping).includes(mapping[csvHeader])) {
                 headersSet.add(csvHeader);
             }
         });
-        headersSet.add('validationStatus'); // Always include validation status
+        headersSet.add('validationStatus');
 
         const finalHeaders: { key: string; label: string }[] = [];
-        // Prioritize specific order for key fields
         const orderedKeys = ['fullName', 'firstName', 'secondName', 'familyName', 'nationalId', 'phone', 'batchId', 'branchId', 'status'];
 
         orderedKeys.forEach(key => {
@@ -734,7 +729,7 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
                 const field = STUDENT_SYSTEM_FIELDS.find(f => f.key === key);
                 if (field) {
                     finalHeaders.push({ key: field.key, label: field.label });
-                    headersSet.delete(key); // Remove from set once added
+                    headersSet.delete(key); 
                 } else if (key === 'fullName') {
                     finalHeaders.push({ key: 'fullName', label: 'الاسم الكامل' });
                     headersSet.delete(key);
@@ -742,7 +737,6 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
             }
         });
 
-        // Add remaining system fields
         STUDENT_SYSTEM_FIELDS.forEach(field => {
             if (headersSet.has(field.key)) {
                 finalHeaders.push({ key: field.key, label: field.label });
@@ -750,13 +744,11 @@ const BulkAddModal: React.FC<{ branches: BranchInfo[]; batches: BatchInfo[]; onC
             }
         });
 
-        // Add custom fields
         headersSet.forEach(key => {
             const originalCsvHeader = csvHeaders.find(h => h.replace(/[.#$[\]/]/g, '_').replace(/\s/g, '') === key || key === h);
-            finalHeaders.push({ key: key, label: originalCsvHeader || key }); // Use original CSV header for label if possible
+            finalHeaders.push({ key: key, label: originalCsvHeader || key }); 
         });
         
-        // Add validation status last
         finalHeaders.push({ key: 'validationStatus', label: 'حالة التحقق' });
 
         return finalHeaders;

@@ -33,7 +33,7 @@ export interface ModulePermissions {
  */
 export interface AppPermissions {
     branches: ModulePermissions;
-    collectors: ModulePermissions;
+    collectors: ModulePermissions; // Fix applied here
     batches: ModulePermissions;
     students: ModulePermissions;
     transactions: ModulePermissions;

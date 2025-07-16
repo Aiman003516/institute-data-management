@@ -100,12 +100,13 @@ const getBaseCss = () => `
             print-color-adjust: exact;
         }
         @page { 
-            size: A4; 
-            margin: 1.5cm; 
+            size: A4 landscape;
+            margin: 1cm; 
         }
         table { 
             width: 100%; 
             border-collapse: collapse; 
+            font-size: 8px;
         }
         thead, tfoot { 
             display: table-header-group; 
@@ -135,18 +136,25 @@ const getBaseCss = () => `
             border: 1px solid #e5e7eb; 
         }
         .table-header { 
-            background-color: #e5e7eb !important; 
+            background-color: #dbeafe !important;
         }
         .cell { 
-            border: 1px solid #d1d5db; 
+            border: 1px solid #93c5fd;
             padding: 0.25rem; 
-            text-align: right; 
+            text-align: center; 
+            white-space: nowrap;
+        }
+        .text-right {
+             text-align: right; 
         }
         .text-center { 
             text-align: center; 
         }
         .font-semibold { 
             font-weight: 600; 
+        }
+        .font-bold {
+            font-weight: 700;
         }
         .color-orange { 
             color: #ea580c; 
@@ -155,7 +163,16 @@ const getBaseCss = () => `
             color: #16a34a; 
         }
         .even-row:nth-child(even) { 
-            background-color: #f9fafb !important; 
+            background-color: #eff6ff !important;
+        }
+        .opening-balance-section {
+            margin-bottom: 1rem;
+            padding: 0.75rem;
+            background-color: #f3f4f6;
+            border-radius: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
     </style>
 `;
@@ -166,8 +183,8 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
     const tableRows = reportData.map((entry, index) => `
         <tr class="even-row">
             <td class="cell text-center">${index + 1}</td>
-            <td class="cell">${entry.date}</td>
-            <td class="cell">${entry.description}</td>
+            <td class="cell text-right">${entry.date}</td>
+            <td class="cell text-right">${entry.description}</td>
             <td class="cell color-orange">${entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
             <td class="cell color-green">${entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
             <td class="cell font-semibold">${entry.runningBalance.toLocaleString()}</td>
@@ -193,6 +210,7 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
             <meta charset="UTF-8">
             <title>Student Report</title>
             ${getBaseCss()}
+            <style> @page { size: A4 portrait; } </style>
         </head>
         <body>
             <div class="header">
@@ -211,11 +229,11 @@ const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
                 <thead class="table-header">
                     <tr>
                         <th class="cell text-center">#</th>
-                        <th class="cell">التاريخ</th>
-                        <th class="cell">البيان</th>
-                        <th class="cell">مدين</th>
-                        <th class="cell">دائن</th>
-                        <th class="cell">الرصيد التراكمي</th>
+                        <th class="cell text-right">التاريخ</th>
+                        <th class="cell text-right">البيان</th>
+                        <th class="cell text-right">مدين</th>
+                        <th class="cell text-right">دائن</th>
+                        <th class="cell text-right">الرصيد التراكمي</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -234,12 +252,12 @@ const generateHtmlForStudentList = (title: string, students: any[]) => {
     const tableRows = students.map((student, index) => `
         <tr class="even-row">
             <td class="cell text-center">${index + 1}</td>
-            <td class="cell">${student.fullName || ''}</td>
-            <td class="cell">${student.nationalId || '-'}</td>
-            <td class="cell">${student.phone || '-'}</td>
-            <td class="cell">${student.branchName || '-'}</td>
-            <td class="cell">${student.enrollmentDate || '-'}</td>
-            <td class="cell">${student.status === 'Active' ? 'نشط' : 'متوقف'}</td>
+            <td class="cell text-right">${student.fullName || ''}</td>
+            <td class="cell text-center">${student.nationalId || '-'}</td>
+            <td class="cell text-center">${student.phone || '-'}</td>
+            <td class="cell text-right">${student.branchName || '-'}</td>
+            <td class="cell text-center">${student.enrollmentDate || '-'}</td>
+            <td class="cell text-center">${student.status === 'Active' ? 'نشط' : 'متوقف'}</td>
         </tr>
     `).join('');
 
@@ -250,6 +268,7 @@ const generateHtmlForStudentList = (title: string, students: any[]) => {
             <meta charset="UTF-8">
             <title>${title}</title>
             ${getBaseCss()}
+             <style> @page { size: A4 portrait; } </style>
         </head>
         <body>
             <div class="header"><h1>${title}</h1></div>
@@ -257,12 +276,12 @@ const generateHtmlForStudentList = (title: string, students: any[]) => {
                 <thead class="table-header">
                     <tr>
                         <th class="cell text-center">#</th>
-                        <th class="cell">اسم الطالب</th>
-                        <th class="cell">الهوية</th>
-                        <th class="cell">الهاتف</th>
-                        <th class="cell">الفرع</th>
-                        <th class="cell">تاريخ الإلتحاق</th>
-                        <th class="cell">الحالة</th>
+                        <th class="cell text-right">اسم الطالب</th>
+                        <th class="cell text-center">الهوية</th>
+                        <th class="cell text-center">الهاتف</th>
+                        <th class="cell text-right">الفرع</th>
+                        <th class="cell text-center">تاريخ الإلتحاق</th>
+                        <th class="cell text-center">الحالة</th>
                     </tr>
                 </thead>
                 <tbody>${tableRows}</tbody>
@@ -273,7 +292,7 @@ const generateHtmlForStudentList = (title: string, students: any[]) => {
 };
 
 
-// --- [UPDATED] HELPER for StudentCard Report ---
+// --- HELPER for StudentCard Report ---
 const generateHtmlForStudentCard = (studentData: any, userName: string, userPhotoURL: string | null) => {
     const cardCss = `
         <style>
@@ -326,6 +345,7 @@ const generateHtmlForStudentCard = (studentData: any, userName: string, userPhot
             <title>Student Card</title>
             ${getBaseCss()}
             ${cardCss}
+             <style> @page { size: A4 portrait; margin: 0.5cm; } </style>
         </head>
         <body>
             <div class="card-container">
@@ -407,7 +427,6 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
         const batchDoc = student.batchId ? await db.collection('batches').doc(student.batchId).get() : null;
         const branchDoc = student.branchId ? await db.collection('branches').doc(student.branchId).get() : null;
         
-        // 1. Generate Debit entries (Installments) from Batch info
         const installmentEntries: any[] = [];
         const batchData = batchDoc?.data();
         if (batchData) {
@@ -435,14 +454,12 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
             }
         }
 
-        // 2. Get Credit entries (Payments) from Transactions
         const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
         const paymentEntries = transactionsSnapshot.docs.map(docSnap => {
             const t = docSnap.data();
             return { type: 'credit', date: t.transactionDate, description: t.description || t.collectionMethod, debit: 0, credit: t.credit || 0 };
         });
 
-        // 3. Combine, sort, and calculate running balance
         const allEntries = [...installmentEntries, ...paymentEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
             
         let runningBalance = 0;
@@ -451,7 +468,6 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
             return { ...entry, runningBalance }; 
         });
 
-        // 4. Prepare header and summary info
         const totalDebit = reportData.reduce((sum, entry) => sum + entry.debit, 0);
         const totalCredit = reportData.reduce((sum, entry) => sum + entry.credit, 0);
 
@@ -478,7 +494,7 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
 });
 
 
-// --- [NEW] Generic Student List PDF Function ---
+// --- Generic Student List PDF Function ---
 export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
     const { title, students } = request.data;
@@ -489,7 +505,7 @@ export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
     return { pdf };
 });
 
-// --- [UPDATED] Student Card PDF Function ---
+// --- Student Card PDF Function ---
 export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
     const { studentId } = request.data;
@@ -529,11 +545,384 @@ export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
         const callerPhotoURL = callerDoc.exists ? callerDoc.data()!.photoURL : null;
 
         const html = generateHtmlForStudentCard(reportStudentData, callerName, callerPhotoURL);
-        const pdf = await generatePdfFromHtml(html, true); // true for landscape to fit card layout
+        const pdf = await generatePdfFromHtml(html, true); 
         return { pdf };
     } catch (error) {
         logger.error("Error in generateStudentCardPdf:", error);
         throw new HttpsError("internal", "An unexpected error occurred while creating the student card PDF.");
+    }
+});
+
+
+// --- HELPER for StudentStatementReport ---
+const generateHtmlForStudentStatement = (studentInfo: any, reportData: any[], summary: any) => {
+    const infoRows = `
+        <div style="display: grid; grid-template-columns: 1fr 2fr 1fr 2fr; gap: 4px;">
+            <strong style="grid-column: 1 / 2;">كود الطالب:</strong>
+            <span style="grid-column: 2 / 3;">${studentInfo.studentCode}</span>
+            <strong style="grid-column: 3 / 4;">اسم الطالب:</strong>
+            <span style="grid-column: 4 / 5;">${studentInfo.fullName}</span>
+            <strong style="grid-column: 1 / 2;">اسم الكورس:</strong>
+            <span style="grid-column: 2 / 3;">${studentInfo.courseName}</span>
+            <strong style="grid-column: 3 / 4;">رقم الهاتف:</strong>
+            <span style="grid-column: 4 / 5;">${studentInfo.phone}</span>
+            <strong style="grid-column: 1 / 2;">رمز الدفعة:</strong>
+            <span style="grid-column: 2 / 3;">${studentInfo.batchSymbol}</span>
+            <strong style="grid-column: 3 / 4;">تكلفة الكورس:</strong>
+            <span style="grid-column: 4 / 5;">${studentInfo.courseCost.toLocaleString()}</span>
+            <strong style="grid-column: 1 / 2;">حالة الطالب:</strong>
+            <span style="grid-column: 2 / 3;">${studentInfo.studentStatus}</span>
+            <strong style="grid-column: 3 / 4;">الدفعة الشهرية:</strong>
+            <span style="grid-column: 4 / 5;">${studentInfo.monthlyInstallment.toLocaleString()}</span>
+        </div>
+    `;
+
+    const tableRows = reportData.map(entry => `
+        <tr class="even-row">
+            <td class="cell text-center">${entry.date}</td>
+            <td class="cell text-right">${entry.description}</td>
+            <td class="cell color-orange font-semibold">${entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
+            <td class="cell color-green font-semibold">${entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
+            <td class="cell font-bold">${entry.balance.toLocaleString()}</td>
+        </tr>
+    `).join('');
+
+    const summaryRows = `
+        <div style="width: 33%; margin-right: auto; text-align: right; font-size: 9px;">
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding: 4px; background-color: #f9fafb;">
+                <strong>إجمالي المدين خلال الفترة:</strong>
+                <span class="color-orange">${summary.totalDebitInPeriod.toLocaleString()}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding: 4px; background-color: #f9fafb;">
+                <strong>إجمالي الدائن خلال الفترة:</strong>
+                <span class="color-green">${summary.totalCreditInPeriod.toLocaleString()}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; padding: 4px; background-color: #f3f4f6;">
+                <strong style="font-size: 11px;">الرصيد الختامي:</strong>
+                <span style="font-size: 11px;" class="font-bold">${summary.finalBalance.toLocaleString()}</span>
+            </div>
+        </div>
+    `;
+
+    return `
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+            <meta charset="UTF-8">
+            <title>Student Statement</title>
+            ${getBaseCss()}
+            <style> @page { size: A4 portrait; } </style>
+        </head>
+        <body>
+            <div class="header"><h1>كشف حساب طالب</h1></div>
+            <div class="info-section">${infoRows}</div>
+            <div class="opening-balance-section">
+                <span class="font-bold">الرصيد الافتتاحي:</span>
+                <span class="font-bold">${summary.openingBalance.toLocaleString()}</span>
+            </div>
+            <table>
+                <thead class="table-header">
+                    <tr>
+                        <th class="cell text-center" style="width: 15%;">التاريخ</th>
+                        <th class="cell text-right" style="width: 40%;">البيان</th>
+                        <th class="cell text-right" style="width: 15%;">مدين</th>
+                        <th class="cell text-right" style="width: 15%;">دائن</th>
+                        <th class="cell text-right" style="width: 15%;">الرصيد التراكمي</th>
+                    </tr>
+                </thead>
+                <tbody>${tableRows}</tbody>
+            </table>
+            <div style="margin-top: 1rem;">${summaryRows}</div>
+        </body>
+        </html>
+    `;
+};
+
+
+// --- Student Statement PDF Function ---
+export const generateStudentStatementPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+
+    const { studentId, startDate, endDate } = request.data;
+    if (!studentId) throw new HttpsError("invalid-argument", "studentId is required.");
+
+    try {
+        const studentDoc = await db.collection('students').doc(studentId).get();
+        if (!studentDoc.exists) throw new HttpsError("not-found", "Student not found.");
+        const studentData: any = studentDoc.data();
+
+        const batchDoc = studentData.batchId ? await db.collection('batches').doc(studentData.batchId).get() : null;
+        const batchData = batchDoc?.data();
+
+        const debitEntries: any[] = [];
+        if (batchData) {
+            const monthlyInstallment = batchData.monthlyInstallment || 0;
+            const finalInstallment = batchData.finalInstallment || 0;
+            const sessionDurationMonths = parseInt(batchData.sessionDuration || '0', 10);
+            const enrollmentDate = new Date(studentData.enrollmentDate);
+
+            if (!isNaN(enrollmentDate.getTime()) && monthlyInstallment > 0 && sessionDurationMonths > 0) {
+                 const settingsDoc = await db.collection('settings').doc('system').get();
+                 const installmentPaymentDateSetting = settingsDoc.exists ? (settingsDoc.data()!.installmentPaymentDate || 1) : 1;
+
+                for (let i = 0; i < sessionDurationMonths - 1; i++) {
+                    const installmentDate = new Date(enrollmentDate);
+                    installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
+                    installmentDate.setDate(installmentPaymentDateSetting);
+                    debitEntries.push({ date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: monthlyInstallment, credit: 0 });
+                }
+                if (finalInstallment > 0) {
+                     const finalInstallmentDate = new Date(enrollmentDate);
+                     finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
+                     finalInstallmentDate.setDate(installmentPaymentDateSetting);
+                     debitEntries.push({ date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0 });
+                }
+            }
+        }
+        
+        const transSnapshot = await db.collection('transactions').where('studentId', '==', studentId).orderBy('transactionDate', 'asc').get();
+        const creditEntries = transSnapshot.docs.map(d => ({ date: d.data().transactionDate, description: d.data().description || d.data().collectionMethod, credit: d.data().credit || 0, debit: 0 }));
+
+        const allEntries = [...debitEntries, ...creditEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+        const effectiveStartDate = new Date(startDate || studentData.enrollmentDate);
+        effectiveStartDate.setHours(0,0,0,0);
+
+        const firstDebitEntry = allEntries.find(e => e.debit > 0);
+        const firstDebitDate = firstDebitEntry ? new Date(firstDebitEntry.date) : null;
+        
+        const entriesBeforeStartDate = allEntries.filter(entry => new Date(entry.date) < effectiveStartDate);
+        const debitsBefore = entriesBeforeStartDate.reduce((sum, e) => sum + e.debit, 0);
+        const creditsBefore = entriesBeforeStartDate.reduce((sum, e) => sum + e.credit, 0);
+        
+        let openingBalance = 0;
+        if (firstDebitDate && effectiveStartDate >= firstDebitDate) {
+            openingBalance = debitsBefore - creditsBefore;
+        } else {
+            openingBalance = 0 - creditsBefore;
+        }
+        
+        const transactionsInPeriod = allEntries.filter(t => {
+            const tDate = new Date(t.date);
+            if (endDate) {
+                const eDate = new Date(endDate);
+                eDate.setHours(23, 59, 59, 999);
+                return tDate >= effectiveStartDate && tDate <= eDate;
+            }
+            return tDate >= effectiveStartDate;
+        });
+        
+        let runningBalance = openingBalance;
+        const reportData = transactionsInPeriod.map(entry => {
+            runningBalance += (entry.debit - entry.credit);
+            return { ...entry, balance: runningBalance };
+        });
+
+        const studentInfo = {
+            fullName: studentData.fullName,
+            phone: studentData.phone,
+            courseName: batchData?.sessionName || 'N/A',
+            courseCost: studentData.courseCost,
+            studentCode: studentDoc.id.substring(0, 8).toUpperCase(),
+            monthlyInstallment: batchData?.monthlyInstallment || 0,
+            batchSymbol: batchData?.batchSymbol || 'N/A',
+            studentStatus: (studentData.status === 'Active' ? 'نشط' : 'متوقف'),
+        };
+        const summary = {
+            openingBalance: openingBalance,
+            totalCreditInPeriod: transactionsInPeriod.reduce((sum, e) => sum + e.credit, 0),
+            totalDebitInPeriod: transactionsInPeriod.reduce((sum, e) => sum + e.debit, 0),
+            finalBalance: runningBalance,
+        };
+
+        const html = generateHtmlForStudentStatement(studentInfo, reportData, summary);
+        const pdf = await generatePdfFromHtml(html);
+        return { pdf };
+
+    } catch (error) {
+        logger.error("Error generating student statement PDF:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the statement PDF.");
+    }
+});
+
+
+// --- Daily Collectors Report PDF Helper ---
+const generateHtmlForDailyReport = (reportData: any[], totals: any, selectedDate: string, callerName: string) => {
+    const tableHeader = `
+        <thead class="table-header">
+            <tr>
+                ${['م', 'اسم المحصل', 'عدد الطلاب', 'المدينة', 'القسط الشهري', 'المتأخرات', 'اجمالي المحفظة', 'اجمالي محصل', 'المتأخر', 'م المتأخرات', 'م الشهري', 'عدد الأقساط', 'ن القسط', 'ن السداد'].map(header => `<th class="cell">${header}</th>`).join('')}
+            </tr>
+        </thead>
+    `;
+
+    const tableRows = reportData.map((row, index) => `
+        <tr class="even-row">
+            <td class="cell">${index + 1}</td>
+            <td class="cell text-right">${row.collectorName}</td>
+            <td class="cell">${row.studentCount}</td>
+            <td class="cell">${row.city}</td>
+            <td class="cell">${row.monthlyInstallmentTotal.toLocaleString()}</td>
+            <td class="cell">${row.overdueTotal.toLocaleString()}</td>
+            <td class="cell">${row.totalPortfolio.toLocaleString()}</td>
+            <td class="cell color-green font-semibold">${row.totalCollected.toLocaleString()}</td>
+            <td class="cell color-orange font-semibold">${row.remainingDue.toLocaleString()}</td>
+            <td class="cell">${row.overduePercentage}</td>
+            <td class="cell">${row.monthlyCollectedPercentage.toLocaleString()}</td>
+            <td class="cell">${row.installmentsPaidCount.toFixed(2)}</td>
+            <td class="cell">${row.installmentProgressPercentage}</td>
+            <td class="cell">${row.paymentProgressPercentage}</td>
+        </tr>
+    `).join('');
+
+    const tableFooter = `
+        <tfoot class="table-header font-bold">
+            <tr>
+                <td class="cell" colspan="2">الإجمالي</td>
+                <td class="cell">${totals.studentCount}</td>
+                <td class="cell"></td>
+                <td class="cell">${totals.monthlyInstallmentTotal.toLocaleString()}</td>
+                <td class="cell">${totals.overdueTotal.toLocaleString()}</td>
+                <td class="cell">${totals.totalPortfolio.toLocaleString()}</td>
+                <td class="cell">${totals.totalCollected.toLocaleString()}</td>
+                <td class="cell">${totals.remainingDue.toLocaleString()}</td>
+                <td class="cell">${totals.overduePercentage}</td>
+                <td class="cell">${totals.monthlyCollectedPercentage.toLocaleString()}</td>
+                <td class="cell">${totals.installmentsPaidCount.toFixed(2)}</td>
+                <td class="cell"></td>
+                <td class="cell">${totals.paymentProgressPercentage}</td>
+            </tr>
+        </tfoot>
+    `;
+
+    return `
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+            <meta charset="UTF-8">
+            <title>Daily Collectors Report</title>
+            ${getBaseCss()}
+        </head>
+        <body>
+            <div class="header">
+                <h1>التقرير اليومي للمحصلين</h1>
+                <h2>حتى تاريخ: ${selectedDate}</h2>
+            </div>
+            <table>
+                ${tableHeader}
+                <tbody>${tableRows}</tbody>
+                ${tableFooter}
+            </table>
+             <div style="margin-top: 2rem; font-size: 9px;">
+                <span>طبع بواسطة: ${callerName}</span>
+            </div>
+        </body>
+        </html>
+    `;
+};
+
+
+// --- Daily Collectors Report PDF Function ---
+interface DailyReportStudent { id: string; createdBy?: string; monthlyInstallment?: number; remainingBalance?: number; }
+interface DailyReportCollector { id: string; collectorName?: string; branchId?: string; }
+interface DailyReportBranch { id: string; city?: string; }
+interface DailyReportTransaction { studentId?: string; credit?: number; }
+
+export const generateDailyReportPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+    
+    const { selectedDate } = request.data;
+    if (!selectedDate) throw new HttpsError("invalid-argument", "A `selectedDate` must be provided.");
+
+    try {
+        const settingsDoc = await db.collection('settings').doc('system').get();
+        const cycleDay = settingsDoc.exists && settingsDoc.data()?.installmentPaymentDate ? settingsDoc.data()!.installmentPaymentDate : 25;
+        const systemMonthlyInstallment = settingsDoc.exists && settingsDoc.data()?.monthlyDebit ? settingsDoc.data()!.monthlyDebit : 1;
+
+        const collectorsSnapshot = await db.collection("collectors").get();
+        const studentsSnapshot = await db.collection("students").get();
+        const branchesSnapshot = await db.collection("branches").get();
+        
+        const collectors: DailyReportCollector[] = collectorsSnapshot.docs.map(d => ({ id: d.id, ...d.data() } as DailyReportCollector));
+        const students: DailyReportStudent[] = studentsSnapshot.docs.map(d => ({ id: d.id, ...d.data() } as DailyReportStudent));
+        const branches: DailyReportBranch[] = branchesSnapshot.docs.map(d => ({ id: d.id, ...d.data() } as DailyReportBranch));
+        const branchMap = new Map(branches.map(b => [b.id, b.city]));
+
+        const userDate = new Date(selectedDate);
+        let reportStartDate = new Date(userDate);
+        if (userDate.getDate() < cycleDay) {
+            reportStartDate.setMonth(reportStartDate.getMonth() - 1);
+        }
+        reportStartDate.setDate(cycleDay);
+
+        const transactionsSnapshot = await db.collection("transactions")
+            .where("transactionDate", ">=", reportStartDate.toISOString().split('T')[0])
+            .where("transactionDate", "<=", selectedDate)
+            .get();
+        const transactions: DailyReportTransaction[] = transactionsSnapshot.docs.map(d => d.data() as DailyReportTransaction);
+
+        const reportData = collectors.map(collector => {
+            const collectorStudents = students.filter(s => s.createdBy === collector.id);
+            const studentCount = collectorStudents.length;
+            const overdueTotal = collectorStudents.reduce((sum, s) => sum + (s.remainingBalance || 0), 0);
+            
+            const studentIds = new Set(collectorStudents.map(s => s.id));
+            const totalCollected = transactions.filter(t => t.studentId && studentIds.has(t.studentId)).reduce((sum, t) => sum + (t.credit || 0), 0);
+            
+            const totalPortfolio = totalCollected + overdueTotal;
+            const monthlyInstallmentTotal = totalPortfolio - overdueTotal;
+            const remainingDue = totalPortfolio - totalCollected;
+            const installmentsPaidCount = systemMonthlyInstallment > 0 ? (studentCount / systemMonthlyInstallment) : 0;
+            const monthlyCollectedPercentage = systemMonthlyInstallment * installmentsPaidCount;
+
+            return {
+                collectorName: collector.collectorName || 'N/A',
+                studentCount: studentCount,
+                city: branchMap.get(collector.branchId || '') || 'N/A',
+                monthlyInstallmentTotal: monthlyInstallmentTotal,
+                overdueTotal: overdueTotal,
+                totalPortfolio: totalPortfolio,
+                totalCollected: totalCollected,
+                remainingDue: remainingDue,
+                overduePercentage: totalPortfolio > 0 ? `${Math.round((remainingDue / totalPortfolio) * 100)}%` : '0%',
+                monthlyCollectedPercentage: monthlyCollectedPercentage,
+                installmentsPaidCount: installmentsPaidCount,
+                installmentProgressPercentage: 'N/A',
+                paymentProgressPercentage: totalPortfolio > 0 ? `${Math.round((totalCollected / totalPortfolio) * 100)}%` : '0%',
+            };
+        });
+
+        const totals = reportData.reduce((acc, row) => {
+            acc.studentCount += row.studentCount;
+            acc.monthlyInstallmentTotal += row.monthlyInstallmentTotal;
+            acc.overdueTotal += row.overdueTotal;
+            acc.totalPortfolio += row.totalPortfolio;
+            acc.totalCollected += row.totalCollected;
+            acc.remainingDue += row.remainingDue;
+            acc.installmentsPaidCount += row.installmentsPaidCount;
+            return acc;
+        }, { studentCount: 0, monthlyInstallmentTotal: 0, overdueTotal: 0, totalPortfolio: 0, totalCollected: 0, remainingDue: 0, installmentsPaidCount: 0, monthlyCollectedPercentage: 0 });
+        
+        totals.monthlyCollectedPercentage = systemMonthlyInstallment * totals.installmentsPaidCount;
+        
+        const finalTotals = {
+            ...totals,
+            overduePercentage: totals.totalPortfolio > 0 ? `${Math.round((totals.remainingDue / totals.totalPortfolio) * 100)}%` : '0%',
+            // This field is now a number, not a percentage, so the name is misleading but follows the formula
+            monthlyCollectedPercentage_display: totals.monthlyInstallmentTotal > 0 ? `${Math.round((totals.totalCollected / totals.monthlyInstallmentTotal) * 100)}%` : '0%',
+            paymentProgressPercentage: totals.totalPortfolio > 0 ? `${Math.round((totals.totalCollected / totals.totalPortfolio) * 100)}%` : '0%',
+        };
+
+        const callerDoc = await db.collection('collectors').doc(request.auth.uid).get();
+        const callerName = callerDoc.exists ? callerDoc.data()!.collectorName : "غير معروف";
+
+        const html = generateHtmlForDailyReport(reportData, finalTotals, selectedDate, callerName);
+        const pdf = await generatePdfFromHtml(html, true); // landscape = true
+        return { pdf };
+
+    } catch (error) {
+        logger.error("Error generating daily report PDF:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the daily report PDF.");
     }
 });
 

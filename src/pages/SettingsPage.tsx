@@ -12,12 +12,18 @@ type RolePermissions = { id: string; permissions: AppPermissions; };
 interface CollectorInfo { id: string; collectorName: string; email: string; role: string; }
 
 // --- Helper Data & Components ---
+const roleTranslations: { [key: string]: string } = {
+    Admin: 'مدير',
+    Collector: 'محصل',
+    Viewer: 'مشاهد'
+};
+
 const defaultEmptyPermissions: AppPermissions = {
     branches: { view: false, add: false, edit: false, delete: false },
     collectors: { view: false, add: false, edit: false, delete: false },
     batches: { view: false, add: false, edit: false, delete: false },
     students: { view: false, add: false, edit: false, delete: false, bulkAdd: false, viewReport: false },
-    transactions: { view: false, add: false, edit: false, delete: false }, // Corrected 'false' to 'delete'
+    transactions: { view: false, add: false, edit: false, delete: false },
     banks: { view: false, add: false, edit: false, delete: false, bulkAdd: false },
     reports: { view: false },
 };
@@ -41,7 +47,7 @@ const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null
         </div>
         <h2 className="text-xl font-bold text-theme-dark-primary">{userProfile?.collectorName || '...'}</h2>
         <p className="text-sm text-gray-500">{user?.email || '...'}</p>
-        <p className="text-sm font-bold text-polynesian-blue mt-1">{userProfile?.role || '...'}</p>
+        <p className="text-sm font-bold text-polynesian-blue mt-1">{roleTranslations[userProfile?.role || ''] || userProfile?.role}</p>
     </div>
 );
 
@@ -143,122 +149,140 @@ const AdminPanel: React.FC<{
     availableRoles, roleAssignmentError, roleAssignmentSuccess, isRoleAssignmentLoading, handleAssignRole,
     permissionsData, selectedRole, setSelectedRole, isPermLoading, selectedRolePermissions, handlePermissionChange,
     permError, permSuccess, handleSavePermissions
-}) => (
-    <>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="bg-white p-6 rounded-xl shadow-lg border">
-                <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><SettingsIcon /> إعدادات النظام</h3>
-                <div className="space-y-4">
-                    <div>
-                        <label htmlFor="monthlyDebit" className="block text-sm font-medium text-gray-700 mb-1">القسط الشهري الافتراضي (مدين)</label>
-                        <input type="number" id="monthlyDebit" value={monthlyDebit || ''} onChange={(e) => setMonthlyDebit(Number(e.target.value))} className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue" placeholder="مثال: 1000" />
+}) => {
+    // === CONSOLE LOGS FOR DEBUGGING ===
+    console.log('AdminPanel - current selectedRole:', selectedRole);
+    console.log('AdminPanel - current selectedRolePermissions:', selectedRolePermissions);
+    console.log('AdminPanel - isPermLoading:', isPermLoading);
+    // You can add more specific logs if needed, e.g., to check values within selectedRolePermissions
+
+    return (
+        <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="bg-white p-6 rounded-xl shadow-lg border">
+                    <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><SettingsIcon /> إعدادات النظام</h3>
+                    <div className="space-y-4">
+                        <div>
+                            <label htmlFor="monthlyDebit" className="block text-sm font-medium text-gray-700 mb-1">القسط الشهري الافتراضي (مدين)</label>
+                            <input type="number" id="monthlyDebit" value={monthlyDebit || ''} onChange={(e) => setMonthlyDebit(Number(e.target.value))} className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue" placeholder="مثال: 1000" />
+                        </div>
+                        <div>
+                            <label htmlFor="installmentPaymentDate" className="block text-sm font-medium text-gray-700 mb-1">يوم استحقاق الأقساط الشهرية</label>
+                            <input
+                                type="number"
+                                id="installmentPaymentDate"
+                                value={installmentPaymentDate || ''}
+                                onChange={(e) => {
+                                    const value = Math.max(1, Math.min(31, Number(e.target.value)));
+                                    setInstallmentPaymentDate(value);
+                                }}
+                                className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue"
+                                placeholder="مثال: 5 (اليوم الخامس من كل شهر)"
+                                min="1"
+                                max="31"
+                            />
+                             <p className="text-xs text-gray-500 mt-1">القيمة يجب أن تكون بين 1 و 31 (مثال: 5 لليوم الخامس من كل شهر).</p>
+                        </div>
+                        {sysSettingsError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{sysSettingsError}</p>}
+                        {sysSettingsSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md">{sysSettingsSuccess}</p>}
+                        <button onClick={handleSaveSystemSettings} disabled={isSysSettingsLoading} className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
+                            <SaveIcon />
+                            {isSysSettingsLoading ? 'جاري الحفظ...' : 'حفظ إعدادات النظام'}
+                        </button>
                     </div>
-                    <div>
-                        <label htmlFor="installmentPaymentDate" className="block text-sm font-medium text-gray-700 mb-1">يوم استحقاق الأقساط الشهرية</label>
-                        <input
-                            type="number"
-                            id="installmentPaymentDate"
-                            value={installmentPaymentDate || ''}
-                            onChange={(e) => {
-                                const value = Math.max(1, Math.min(31, Number(e.target.value)));
-                                setInstallmentPaymentDate(value);
-                            }}
-                            className="w-full px-4 py-2 border rounded-lg focus:ring-delft-blue focus:border-delft-blue"
-                            placeholder="مثال: 5 (اليوم الخامس من كل شهر)"
-                            min="1"
-                            max="31"
-                        />
-                         <p className="text-xs text-gray-500 mt-1">القيمة يجب أن تكون بين 1 و 31 (مثال: 5 لليوم الخامس من كل شهر).</p>
+                </div>
+
+                <div className="bg-white p-6 rounded-xl shadow-lg border">
+                    <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><UsersIcon /> تعيين الأدوار للمستخدمين</h3>
+                    <div className="space-y-4">
+                        <div>
+                            <label htmlFor="collector-select-assign" className="block text-sm font-medium text-gray-700 mb-1">اختر المستخدم:</label>
+                            <SearchableSelect
+                                options={collectors.map(c => ({ value: c.id, label: `${c.collectorName} (${c.email})` }))}
+                                value={selectedCollectorId}
+                                onChange={setSelectedCollectorId}
+                                placeholder="ابحث أو اختر مستخدم لتعيين الدور له"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="role-assign-select" className="block text-sm font-medium text-gray-700 mb-1">تعيين الدور:</label>
+                            <select id="role-assign-select" value={selectedCollectorRole} onChange={(e) => setSelectedCollectorRole(e.target.value)} className="w-full p-2 border rounded-lg bg-white focus:ring-delft-blue focus:border-delft-blue">
+                                <option value="">-- اختر دوراً --</option>
+                                {availableRoles.map(role => (<option key={role} value={role}>{roleTranslations[role] || role}</option>))}
+                            </select>
+                        </div>
+                        {roleAssignmentError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{roleAssignmentError}</p>}
+                        {roleAssignmentSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md">{roleAssignmentSuccess}</p>}
+                        <button onClick={handleAssignRole} disabled={isRoleAssignmentLoading || !selectedCollectorId || !selectedCollectorRole} className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-delft-blue rounded-lg hover:bg-polynesian-blue disabled:bg-gray-400">
+                            <SaveIcon />
+                            {isRoleAssignmentLoading ? 'جاري التعيين...' : 'تعيين الدور'}
+                        </button>
                     </div>
-                    {sysSettingsError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{sysSettingsError}</p>}
-                    {sysSettingsSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md">{sysSettingsSuccess}</p>}
-                    <button onClick={handleSaveSystemSettings} disabled={isSysSettingsLoading} className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
-                        <SaveIcon />
-                        {isSysSettingsLoading ? 'جاري الحفظ...' : 'حفظ إعدادات النظام'}
-                    </button>
                 </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl shadow-lg border">
-                <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><UsersIcon /> تعيين الأدوار للمحصلين</h3>
-                <div className="space-y-4">
-                    <div>
-                        <label htmlFor="collector-select-assign" className="block text-sm font-medium text-gray-700 mb-1">اختر المحصل:</label>
-                        <SearchableSelect
-                            options={collectors.map(c => ({ value: c.id, label: `${c.collectorName} (${c.email}) - الدور الحالي: ${c.role}` }))}
-                            value={selectedCollectorId}
-                            onChange={setSelectedCollectorId}
-                            placeholder="ابحث أو اختر محصل لتعيين الدور له"
-                        />
+            <div className="bg-white p-6 rounded-xl shadow-lg border mt-8"> {/* Added margin-top for spacing */}
+                <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><ShieldIcon /> إدارة الصلاحيات لكل دور</h3>
+                <div className="flex items-center gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
+                    <label htmlFor="role-select" className="font-semibold text-gray-700 whitespace-nowrap">اختر دورًا لتعديل صلاحياته:</label>
+                    <select id="role-select" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} className="p-2 border rounded-md bg-white flex-grow focus:ring-delft-blue focus:border-delft-blue">
+                        <option value="">-- اختر دوراً --</option>
+                        {permissionsData.map(role => (<option key={role.id} value={role.id}>{roleTranslations[role.id] || role.id}</option>))}
+                    </select>
+                </div>
+                {isPermLoading && <div className="text-center py-4 text-gray-600">جاري تحميل الصلاحيات...</div>}
+                {selectedRolePermissions && (
+                    <div className="space-y-6">
+                        {Object.keys(selectedRolePermissions).map((moduleKey) => {
+                            const module = moduleKey as keyof AppPermissions;
+                            const modulePerms = selectedRolePermissions[module];
+                            const moduleLabels: { [key: string]: string } = { branches: 'الفروع', collectors: 'المستخدمين', batches: 'الدفعات', students: 'الطلاب', transactions: 'التحصيلات', banks: 'البنوك', reports: 'التقارير', };
+                            const permissionLabels: { [key: string]: string } = { view: 'عرض', add: 'إضافة', edit: 'تعديل', delete: 'حذف', bulkAdd: 'إضافة جماعية', viewReport: 'عرض التقرير', };
+                            return (
+                                <fieldset key={module} className="border border-gray-200 p-4 rounded-lg shadow-sm">
+                                    <legend className="text-md font-semibold px-2 text-theme-dark-primary">{moduleLabels[module] || module}</legend>
+                                    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-3 pt-3">
+                                        {Object.keys(modulePerms).map(permKey => (
+                                            <label key={permKey} className="flex items-center gap-3 cursor-pointer text-gray-700">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={(modulePerms as any)[permKey]}
+                                                    onChange={() => handlePermissionChange(module, permKey)}
+                                                    className="w-5 h-5 accent-delft-blue"
+                                                    // MODIFIED: Removed 'selectedRole === 'Admin'' from disabled condition
+                                                    // This will allow changing Admin permissions, proceed with caution.
+                                                    disabled={isPermLoading} // Checkbox is only disabled if permissions are still loading
+                                                />
+                                                <span className="text-sm font-medium">{permissionLabels[permKey] || permKey}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </fieldset>
+                            );
+                        })}
                     </div>
-                    <div>
-                        <label htmlFor="role-assign-select" className="block text-sm font-medium text-gray-700 mb-1">تعيين الدور:</label>
-                        <select id="role-assign-select" value={selectedCollectorRole} onChange={(e) => setSelectedCollectorRole(e.target.value)} className="w-full p-2 border rounded-lg bg-white focus:ring-delft-blue focus:border-delft-blue">
-                            <option value="">-- اختر دوراً --</option>
-                            {availableRoles.map(role => (<option key={role} value={role}>{role}</option>))}
-                        </select>
-                    </div>
-                    {roleAssignmentError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{roleAssignmentError}</p>}
-                    {roleAssignmentSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md">{roleAssignmentSuccess}</p>}
-                    <button onClick={handleAssignRole} disabled={isRoleAssignmentLoading || !selectedCollectorId || !selectedCollectorRole} className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-delft-blue rounded-lg hover:bg-polynesian-blue disabled:bg-gray-400">
+                )}
+                {!selectedRolePermissions && !isPermLoading && (<p className="text-center py-8 text-gray-500">الرجاء اختيار دور لعرض صلاحياته.</p>)}
+                <div className="mt-6">
+                    {permError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mb-4">{permError}</p>}
+                    {permSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md mb-4">{permSuccess}</p>}
+                    <button
+                        onClick={handleSavePermissions}
+                        // MODIFIED: Removed 'selectedRole === 'Admin'' from disabled condition
+                        // This will allow saving changes to Admin permissions document.
+                        disabled={isPermLoading || !selectedRole} // Save button disabled if loading or no role selected
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
                         <SaveIcon />
-                        {isRoleAssignmentLoading ? 'جاري التعيين...' : 'تعيين الدور'}
+                        {isPermLoading ? 'جاري الحفظ...' : `حفظ التغييرات لدور '${roleTranslations[selectedRole] || selectedRole}'`}
                     </button>
                 </div>
             </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-lg border">
-            <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><ShieldIcon /> إدارة الصلاحيات لكل دور</h3>
-            <div className="flex items-center gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
-                <label htmlFor="role-select" className="font-semibold text-gray-700 whitespace-nowrap">اختر دورًا لتعديل صلاحياته:</label>
-                <select id="role-select" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} className="p-2 border rounded-md bg-white flex-grow focus:ring-delft-blue focus:border-delft-blue">
-                    <option value="">-- اختر دوراً --</option>
-                    {permissionsData.map(role => (<option key={role.id} value={role.id}>{role.id}</option>))}
-                </select>
-            </div>
-            {isPermLoading && <div className="text-center py-4 text-gray-600">جاري تحميل الصلاحيات...</div>}
-            {selectedRolePermissions && (
-                <div className="space-y-6">
-                    {Object.keys(selectedRolePermissions).map((moduleKey) => {
-                        const module = moduleKey as keyof AppPermissions;
-                        const modulePerms = selectedRolePermissions[module];
-                        const moduleLabels: { [key: string]: string } = { branches: 'الفروع', collectors: 'المحصلين', batches: 'الدفعات', students: 'الطلاب', transactions: 'التحصيلات', banks: 'البنوك', reports: 'التقارير', };
-                        const permissionLabels: { [key: string]: string } = { view: 'عرض', add: 'إضافة', edit: 'تعديل', delete: 'حذف', bulkAdd: 'إضافة جماعية', viewReport: 'عرض التقرير', };
-                        return (
-                            <fieldset key={module} className="border border-gray-200 p-4 rounded-lg shadow-sm">
-                                <legend className="text-md font-semibold px-2 text-theme-dark-primary">{moduleLabels[module] || module}</legend>
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-2">
-                                    {Object.keys(modulePerms).map(permKey => (
-                                        <label key={permKey} className="flex items-center gap-2 cursor-pointer text-gray-700">
-                                            <input type="checkbox" checked={(modulePerms as any)[permKey]} onChange={() => handlePermissionChange(module, permKey)} className="w-5 h-5 accent-delft-blue" disabled={selectedRole === 'Admin'}/>
-                                            <span className="text-sm">{permissionLabels[permKey] || permKey}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                        );
-                    })}
-                </div>
-            )}
-            {!selectedRolePermissions && !isPermLoading && (<p className="text-center py-8 text-gray-500">الرجاء اختيار دور لعرض صلاحياته.</p>)}
-            <div className="mt-6">
-                {permError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mb-4">{permError}</p>}
-                {permSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md mb-4">{permSuccess}</p>}
-                <button 
-                    onClick={handleSavePermissions} 
-                    disabled={isPermLoading || !selectedRole || selectedRole === 'Admin'}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
-                    <SaveIcon />
-                    {isPermLoading ? 'جاري الحفظ...' : `حفظ التغييرات لدور '${selectedRole}'`}
-                </button>
-            </div>
-        </div>
-    </>
-);
+        </>
+    );
+};
 
 const SettingsPage: React.FC = () => {
-    const { user, userProfile, refreshUserProfile } = useAuth(); // Destructure refreshUserProfile
+    const { user, userProfile, refreshUserProfile } = useAuth(); 
     
     const [displayName, setDisplayName] = useState(userProfile?.collectorName || '');
     const [isProfileLoading, setIsProfileLoading] = useState(false);
@@ -295,20 +319,34 @@ const SettingsPage: React.FC = () => {
     }, [userProfile]);
 
     const fetchPermissions = useCallback(async () => {
-        if (userProfile?.role !== 'Admin') return;
+        // Only Admins can fetch/manage permissions
+        if (userProfile?.role !== 'Admin') {
+            setPermissionsData([]);
+            setSelectedRole('');
+            setPermError("You do not have permission to manage roles and permissions.");
+            return;
+        }
         setIsPermLoading(true);
+        setPermError(null);
         try {
             const permissionsSnapshot = await getDocs(collection(db, 'permissions'));
             const fetchedPermissions: RolePermissions[] = permissionsSnapshot.docs.map(doc => ({ id: doc.id, permissions: doc.data() as AppPermissions }));
+            
             const fetchedRolesMap = new Map(fetchedPermissions.map(p => [p.id, p]));
             const allRolesWithPermissions: RolePermissions[] = [];
+            
+            // Ensure all available roles are present, creating default empty permissions if a document doesn't exist
             availableRoles.forEach(roleName => {
-                if (fetchedRolesMap.has(roleName)) { allRolesWithPermissions.push(fetchedRolesMap.get(roleName)!);
-                } else { allRolesWithPermissions.push({ id: roleName, permissions: { ...defaultEmptyPermissions } }); }
+                if (fetchedRolesMap.has(roleName)) {
+                    allRolesWithPermissions.push(fetchedRolesMap.get(roleName)!);
+                } else {
+                    // Create a default permissions object for roles that don't have a document yet
+                    allRolesWithPermissions.push({ id: roleName, permissions: { ...defaultEmptyPermissions } });
+                }
             });
             setPermissionsData(allRolesWithPermissions);
 
-            // Fix: set default selection to a non-Admin role if possible
+            // Select 'Collector' by default for easier management, or the first non-Admin role
             const defaultSelection = allRolesWithPermissions.find(p => p.id === 'Collector') || allRolesWithPermissions.find(p => p.id !== 'Admin');
             if (defaultSelection) { setSelectedRole(defaultSelection.id);
             } else if (allRolesWithPermissions.length > 0) { setSelectedRole(allRolesWithPermissions[0].id); }
@@ -338,7 +376,7 @@ const SettingsPage: React.FC = () => {
             const collectorsSnapshot = await getDocs(collection(db, 'collectors'));
             const allCollectors = collectorsSnapshot.docs.map(doc => ({ id: doc.id, collectorName: doc.data().collectorName, email: doc.data().email, role: doc.data().role, })) as CollectorInfo[];
             setCollectors(allCollectors);
-        } catch (error) { console.error("Error fetching collectors:", error); setRoleAssignmentError("Failed to load collectors for role assignment.");
+        }  catch (error) { console.error("Error fetching collectors:", error); setRoleAssignmentError("Failed to load collectors for role assignment.");
         } finally { setIsRoleAssignmentLoading(false); }
     }, [userProfile?.role]);
 
@@ -347,6 +385,13 @@ const SettingsPage: React.FC = () => {
             fetchPermissions();
             fetchSystemSettings();
             fetchCollectorsForRoleAssignment();
+        } else {
+            // Clear sensitive admin data if user is not an Admin
+            setPermissionsData([]);
+            setCollectors([]);
+            setMonthlyDebit(0);
+            setInstallmentPaymentDate(1);
+            setSelectedRole('');
         }
     }, [userProfile?.role, fetchPermissions, fetchSystemSettings, fetchCollectorsForRoleAssignment]);
 
@@ -363,27 +408,28 @@ const SettingsPage: React.FC = () => {
             try {
                 if (user.displayName !== displayName) { await updateProfile(user, { displayName }); }
                 if (userProfile.collectorName !== displayName) {
-                    const userDocRef = doc(db, 'collectors', user.uid);
+                    const userDocRef = doc(db, 'collectors', userProfile.uid);
                     await updateDoc(userDocRef, { collectorName: displayName });
                 }
                 setProfileMessage({ type: 'success', text: 'تم تحديث الاسم بنجاح.' });
+                 await refreshUserProfile(); // Re-fetch profile to update context
             } catch (error: any) { setProfileMessage({ type: 'error', text: `فشل تحديث الملف الشخصي: ${error.message}` });
             } finally { setIsProfileLoading(false); }
         }
     };
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        setProfileMessage(null); // Clear any general profile messages
+        setProfileMessage(null); 
         
-        if (!user || !userProfile || userProfile.role !== 'Admin') {
-            setProfileMessage({ type: 'error', text: "ليس لديك صلاحية لرفع الصور." });
+        if (!user || !userProfile) {
+            setProfileMessage({ type: 'error', text: "يجب تسجيل الدخول لرفع صورة." });
             return;
         }
 
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+        const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
         if (file.size > MAX_FILE_SIZE_BYTES) {
             setProfileMessage({ type: 'error', text: `حجم الصورة يتجاوز الحد المسموح به (${MAX_FILE_SIZE_BYTES / (1024 * 1024)} ميغابايت).` });
             return;
@@ -403,8 +449,7 @@ const SettingsPage: React.FC = () => {
             const userDocRef = doc(db, 'collectors', user.uid);
             await updateDoc(userDocRef, { photoURL: photoURL });
             
-            // Crucial: Call refreshUserProfile to update the AuthContext state
-            await refreshUserProfile(); 
+            await refreshUserProfile(); // Re-fetch profile to update context and trigger UI re-render
 
             setProfileMessage({ type: 'success', text: 'تم رفع صورة الملف الشخصي بنجاح!' });
         } catch (error: any) {
@@ -418,7 +463,7 @@ const SettingsPage: React.FC = () => {
             }
         } finally {
             setIsProfileLoading(false);
-            e.target.value = '';
+            e.target.value = ''; // Clear the input field
         }
     };
 
@@ -448,22 +493,33 @@ const SettingsPage: React.FC = () => {
         }
     };
 
+    // REMOVED useCallback here to address potential state re-rendering issues
     const handlePermissionChange = (module: keyof AppPermissions, key: string) => {
-        setPermissionsData(currentData =>
-            currentData.map(rolePerm => {
+        console.log('handlePermissionChange called for:', module, key); // Log the module and key being changed
+
+        setPermissionsData(currentData => {
+            const updatedPermissionsData = currentData.map(rolePerm => {
                 if (rolePerm.id === selectedRole) {
                     const updatedPermissions = { ...rolePerm.permissions };
-                    if (module === 'reports') { updatedPermissions.reports.view = !updatedPermissions.reports.view;
-                    } else { (updatedPermissions[module] as any)[key] = !(updatedPermissions[module] as any)[key]; }
+                    // Special handling for reports as it only has 'view'
+                    if (module === 'reports') {
+                        updatedPermissions.reports.view = !updatedPermissions.reports.view;
+                    } else {
+                        (updatedPermissions[module] as any)[key] = !(updatedPermissions[module] as any)[key];
+                    }
+                    console.log('handlePermissionChange - Updating role:', selectedRole, 'New module permissions:', updatedPermissions[module]); // Log the new module state
                     return { ...rolePerm, permissions: updatedPermissions };
                 }
                 return rolePerm;
-            })
-        );
+            });
+            console.log('handlePermissionChange - Full permissionsData after update:', updatedPermissionsData); // Log the entire updated state
+            return updatedPermissionsData;
+        });
     };
 
     const handleSavePermissions = async () => {
         if (!selectedRole) { setPermError("No role selected."); return; }
+        
         const roleDataToSave = permissionsData.find(p => p.id === selectedRole);
         if (!roleDataToSave) { setPermError("Could not find data for the selected role."); return; }
         setIsPermLoading(true);
@@ -471,8 +527,8 @@ const SettingsPage: React.FC = () => {
         setPermSuccess(null);
         try {
             const permDocRef = doc(db, 'permissions', selectedRole);
-            await setDoc(permDocRef, roleDataToSave.permissions);
-            setPermSuccess(`Permissions for '${selectedRole}' updated successfully!`);
+            await setDoc(permDocRef, roleDataToSave.permissions, { merge: true }); // Use merge to avoid overwriting entire document
+            setPermSuccess(`تم تحديث صلاحيات دور '${roleTranslations[selectedRole] || selectedRole}' بنجاح!`);
             setTimeout(() => setPermSuccess(null), 3000);
         } catch (error) { console.error("Error saving permissions:", error); setPermError("Failed to save permissions.");
         } finally { setIsPermLoading(false); }
@@ -500,7 +556,6 @@ const SettingsPage: React.FC = () => {
             setTimeout(() => setSysSettingsSuccess(null), 3000);
         } catch (error: any) {
             console.error("Error saving system settings:", error);
-            // Provide a more specific error message based on the actual Firebase error
             setSysSettingsError(`فشل في حفظ الإعدادات: ${error.message}`);
         } finally {
             setIsSysSettingsLoading(false);
@@ -513,18 +568,18 @@ const SettingsPage: React.FC = () => {
             return; 
         }
         
-        // --- UPDATED LOGIC: Removed the block preventing 'Admin' role assignment ---
-        // The backend Cloud Function already handles setting the custom claim,
-        // so this client-side block was redundant and limiting.
-        
         setIsRoleAssignmentLoading(true);
         setRoleAssignmentError(null);
         setRoleAssignmentSuccess(null);
         try {
             const collectorRef = doc(db, 'collectors', selectedCollectorId);
-            await updateDoc(collectorRef, { role: selectedCollectorRole }); // Use updateDoc instead of setDoc with merge
-            setRoleAssignmentSuccess(`Role for collector updated successfully!`);
-            fetchCollectorsForRoleAssignment(); // Refresh the list to show the new role
+            // Update the role in Firestore
+            await updateDoc(collectorRef, { role: selectedCollectorRole });
+            
+            // The onCollectorRoleChange Cloud Function will handle setting custom claims based on this Firestore update.
+            
+            setRoleAssignmentSuccess(`تم تحديث دور المستخدم بنجاح!`);
+            fetchCollectorsForRoleAssignment(); // Refresh the list to show updated roles
             setTimeout(() => setRoleAssignmentSuccess(null), 3000);
         } catch (error) { 
             console.error("Error assigning role:", error); 
@@ -534,6 +589,7 @@ const SettingsPage: React.FC = () => {
         }
     };
 
+    // The selectedRolePermissions is derived from permissionsData based on selectedRole
     const selectedRolePermissions = permissionsData.find(p => p.id === selectedRole)?.permissions;
 
     return (
