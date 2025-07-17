@@ -6,6 +6,7 @@ import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebas
 import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
+// FIXED: Corrected the relative path to the assets folder
 
 // --- Interfaces ---
 interface Student { id: string; fullName: string; status: 'Active' | 'Inactive'; branchId: string; nationalId?: string; phone?: string; enrollmentDate: string; remainingBalance: number; createdBy: string; courseCost: number; monthlyInstallment: number; scholarshipAmount?: number; batchId: string; }
@@ -14,17 +15,17 @@ interface Branch { id:string; branchName:string; }
 interface Transaction { id:string; studentId:string; transactionDate:string; credit:number; debit:number; collectionMethod:string; description?:string; }
 interface ReportEntry { type:'debit'|'credit'; date:string; description:string; debit:number; credit:number; runningBalance:number; originalId?:string; }
 
-// --- Icons (remain the same) ---
+// --- Icons ---
 const ReportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
 const PrintIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>;
 const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>;
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
-const ProfilePicturePlaceholder = () => ( <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-gray-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>);
 
+// REMOVED: Unused ProfilePicturePlaceholder declaration
 
 const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStudents }) => {
-    const { userProfile } = useAuth();
+    useAuth();
     const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
     const [reportData, setReportData] = useState<ReportEntry[]>([]);
     const [studentInfo, setStudentInfo] = useState<any>(null);
@@ -35,6 +36,18 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
     const [isLoadingReport, setIsLoadingReport] = useState(false);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system');
+            const settingsSnap = await getDoc(settingsRef);
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     const studentOptions = useMemo(() => {
         return [
@@ -70,7 +83,6 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 branch = branchDoc.exists() ? branchDoc.data() as Branch : null;
             }
 
-            // 1. Generate Debit entries (Installments)
             const installmentEntries: Omit<ReportEntry, 'runningBalance'>[] = [];
             const monthlyInstallment = batch?.monthlyInstallment || 0;
             const finalInstallment = batch?.finalInstallment || 0;
@@ -81,21 +93,19 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                  const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
                  const installmentPaymentDateSetting = settingsDoc.exists() ? (settingsDoc.data().installmentPaymentDate || 1) : 1;
                 
-                // Regular installments
                 for (let i = 0; i < sessionDurationMonths - 1; i++) {
                     const installmentDate = new Date(enrollmentDate);
                     installmentDate.setMonth(enrollmentDate.getMonth() + i + 1);
                     installmentDate.setDate(installmentPaymentDateSetting);
                     installmentEntries.push({ type: 'debit', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: monthlyInstallment, credit: 0, originalId: `inst-${i}` });
                 }
-                // Final installment
+                
                 const finalInstallmentDate = new Date(enrollmentDate);
                 finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
                 finalInstallmentDate.setDate(installmentPaymentDateSetting);
                 installmentEntries.push({ type: 'debit', date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0, originalId: 'inst-final' });
             }
 
-            // 2. Get Credit entries (Payments)
             const transactionsQuery = query(collection(db, 'transactions'), where('studentId', '==', studentId), orderBy('transactionDate', 'asc'));
             const transactionsSnapshot = await getDocs(transactionsQuery);
             const paymentEntries: Omit<ReportEntry, 'runningBalance'>[] = transactionsSnapshot.docs.map(docSnap => {
@@ -103,7 +113,6 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 return { type: 'credit', date: t.transactionDate, description: t.description || t.collectionMethod, debit: 0, credit: t.credit || 0, originalId: docSnap.id };
             });
 
-            // 3. Combine, sort, and calculate running balance
             const allEntries = [...installmentEntries, ...paymentEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
             
             let runningBalance = 0;
@@ -112,7 +121,6 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 return { ...entry, runningBalance }; 
             });
 
-            // 4. Prepare header and summary info
             const totalDebit = finalReportEntries.reduce((sum, entry) => sum + entry.debit, 0);
             const totalCredit = finalReportEntries.reduce((sum, entry) => sum + entry.credit, 0);
             
@@ -293,7 +301,13 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
     
                         <div className="printable-area p-4 overflow-y-auto flex-1 custom-scrollbar">
                             <div className="text-center mb-3">
-                                {userProfile?.photoURL ? <img src={userProfile.photoURL} alt="Admin Profile" className="mx-auto h-12 w-12 rounded-full object-cover mb-1" /> : <ProfilePicturePlaceholder />}
+                                <div className="mx-auto h-12 w-12 mb-1">
+                                    <img
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"}
+                                        alt="Institute Logo"
+                                        className="w-full h-full object-contain"
+                                    />
+                                </div>
                                 <h1 className="text-base font-bold text-delft-blue">تقرير الطالب الكامل</h1>
                                 <h2 className="text-sm font-semibold text-theme-dark-primary mt-1"> {studentInfo.fullName}</h2>
                             </div>
@@ -349,7 +363,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                             )}
                             <div className="p-2 flex justify-between items-center border-t text-[0.6rem] text-gray-500 mt-4">
                                 <span>الإجمالي: {reportData.length} حركة</span>
-                                <span>تم التوليد في: {generationTimestamp?.toLocaleDateString('ar-EG')} - {generationTimestamp?.toLocaleTimeString('ar-EG')}</span>
+                                {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp?.toLocaleTimeString('ar-EG')}</span>}
                             </div>
                         </div>
                     </div>

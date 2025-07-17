@@ -28,28 +28,27 @@ const defaultEmptyPermissions: AppPermissions = {
     reports: { view: false },
 };
 
-const UserIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-24 h-24 text-gray-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>;
 const ProfileIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
 const LockIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>;
-const SettingsIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>;
+const SettingsIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>;
 const UsersIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>;
 const ShieldIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>;
 const SaveIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>;
 
-const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null; userPhotoURL: string | null }> = ({ user, userProfile, userPhotoURL }) => (
+// UPDATED ProfileCard to always show the institute logo
+const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null; instituteLogoUrl: string | null }> = ({ user, userProfile, instituteLogoUrl }) => (
     <div className="bg-white p-6 rounded-xl shadow-lg border text-center sticky top-24">
-        <div className="w-32 h-32 bg-gray-200 rounded-full flex items-center justify-center mb-4 mx-auto overflow-hidden">
-            {userPhotoURL ? (
-                <img src={userPhotoURL} alt="Profile" className="w-full h-full object-cover rounded-full" />
-            ) : (
-                <UserIcon />
-            )}
+        {/* The container is no longer a circle */}
+        <div className="w-32 h-32 bg-gray-200 flex items-center justify-center mb-4 mx-auto overflow-hidden rounded-xl">
+            {/* It now shows the logo from props, or the hardcoded fallback */}
+            <img src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} alt="Institute Logo" className="w-full h-full object-contain" />
         </div>
         <h2 className="text-xl font-bold text-theme-dark-primary">{userProfile?.collectorName || '...'}</h2>
         <p className="text-sm text-gray-500">{user?.email || '...'}</p>
         <p className="text-sm font-bold text-polynesian-blue mt-1">{roleTranslations[userProfile?.role || ''] || userProfile?.role}</p>
     </div>
 );
+
 
 const ProfileUpdateCard: React.FC<{
     user: User | null;
@@ -76,9 +75,10 @@ const ProfileUpdateCard: React.FC<{
                 <label htmlFor="email" className="block text-sm font-medium text-gray-600">البريد الإلكتروني</label>
                 <input id="email" type="email" value={user?.email || ''} className="mt-1 block w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-md shadow-sm sm:text-sm" disabled />
             </div>
+            {/* UPDATED: The image upload is now only available TO the admin */}
             {isAdmin && user && (
                 <div>
-                    <label htmlFor="profileImageUpload" className="block text-sm font-medium text-gray-600 mb-1">تغيير صورة الملف الشخصي</label>
+                    <label htmlFor="profileImageUpload" className="block text-sm font-medium text-gray-600 mb-1">تغيير شعار المعهد</label>
                     <input
                         id="profileImageUpload"
                         type="file"
@@ -126,6 +126,7 @@ const ChangePasswordCard: React.FC<{
     </div>
 );
 
+// This component remains unchanged
 const AdminPanel: React.FC<{
     monthlyDebit: number; setMonthlyDebit: (val: number) => void;
     installmentPaymentDate: number; setInstallmentPaymentDate: (val: number) => void;
@@ -150,12 +151,6 @@ const AdminPanel: React.FC<{
     permissionsData, selectedRole, setSelectedRole, isPermLoading, selectedRolePermissions, handlePermissionChange,
     permError, permSuccess, handleSavePermissions
 }) => {
-    // === CONSOLE LOGS FOR DEBUGGING ===
-    console.log('AdminPanel - current selectedRole:', selectedRole);
-    console.log('AdminPanel - current selectedRolePermissions:', selectedRolePermissions);
-    console.log('AdminPanel - isPermLoading:', isPermLoading);
-    // You can add more specific logs if needed, e.g., to check values within selectedRolePermissions
-
     return (
         <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -221,7 +216,7 @@ const AdminPanel: React.FC<{
                 </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl shadow-lg border mt-8"> {/* Added margin-top for spacing */}
+            <div className="bg-white p-6 rounded-xl shadow-lg border mt-8">
                 <h3 className="text-lg font-semibold mb-4 text-center flex items-center justify-center gap-2"><ShieldIcon /> إدارة الصلاحيات لكل دور</h3>
                 <div className="flex items-center gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
                     <label htmlFor="role-select" className="font-semibold text-gray-700 whitespace-nowrap">اختر دورًا لتعديل صلاحياته:</label>
@@ -246,12 +241,10 @@ const AdminPanel: React.FC<{
                                             <label key={permKey} className="flex items-center gap-3 cursor-pointer text-gray-700">
                                                 <input
                                                     type="checkbox"
-                                                    checked={(modulePerms as any)[permKey]}
+                                                    checked={(modulePerms as any)[permKey] || false}
                                                     onChange={() => handlePermissionChange(module, permKey)}
                                                     className="w-5 h-5 accent-delft-blue"
-                                                    // MODIFIED: Removed 'selectedRole === 'Admin'' from disabled condition
-                                                    // This will allow changing Admin permissions, proceed with caution.
-                                                    disabled={isPermLoading} // Checkbox is only disabled if permissions are still loading
+                                                    disabled={isPermLoading}
                                                 />
                                                 <span className="text-sm font-medium">{permissionLabels[permKey] || permKey}</span>
                                             </label>
@@ -268,9 +261,7 @@ const AdminPanel: React.FC<{
                     {permSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md mb-4">{permSuccess}</p>}
                     <button
                         onClick={handleSavePermissions}
-                        // MODIFIED: Removed 'selectedRole === 'Admin'' from disabled condition
-                        // This will allow saving changes to Admin permissions document.
-                        disabled={isPermLoading || !selectedRole} // Save button disabled if loading or no role selected
+                        disabled={isPermLoading || !selectedRole}
                         className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
                         <SaveIcon />
                         {isPermLoading ? 'جاري الحفظ...' : `حفظ التغييرات لدور '${roleTranslations[selectedRole] || selectedRole}'`}
@@ -281,19 +272,27 @@ const AdminPanel: React.FC<{
     );
 };
 
+// Main SettingsPage Component
 const SettingsPage: React.FC = () => {
     const { user, userProfile, refreshUserProfile } = useAuth(); 
     
+    // State for Profile Update Card
     const [displayName, setDisplayName] = useState(userProfile?.collectorName || '');
     const [isProfileLoading, setIsProfileLoading] = useState(false);
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+    // NEW state for the institute logo URL
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
+
+    // State for Password Change Card
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [pwdError, setPwdError] = useState<string | null>(null);
     const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
     const [isPwdLoading, setIsPwdLoading] = useState(false);
+    
+    // State for Admin Panel
     const [permissionsData, setPermissionsData] = useState<RolePermissions[]>([]);
     const [selectedRole, setSelectedRole] = useState<string>('');
     const [isPermLoading, setIsPermLoading] = useState(false);
@@ -319,7 +318,6 @@ const SettingsPage: React.FC = () => {
     }, [userProfile]);
 
     const fetchPermissions = useCallback(async () => {
-        // Only Admins can fetch/manage permissions
         if (userProfile?.role !== 'Admin') {
             setPermissionsData([]);
             setSelectedRole('');
@@ -335,35 +333,34 @@ const SettingsPage: React.FC = () => {
             const fetchedRolesMap = new Map(fetchedPermissions.map(p => [p.id, p]));
             const allRolesWithPermissions: RolePermissions[] = [];
             
-            // Ensure all available roles are present, creating default empty permissions if a document doesn't exist
             availableRoles.forEach(roleName => {
                 if (fetchedRolesMap.has(roleName)) {
                     allRolesWithPermissions.push(fetchedRolesMap.get(roleName)!);
                 } else {
-                    // Create a default permissions object for roles that don't have a document yet
                     allRolesWithPermissions.push({ id: roleName, permissions: { ...defaultEmptyPermissions } });
                 }
             });
             setPermissionsData(allRolesWithPermissions);
 
-            // Select 'Collector' by default for easier management, or the first non-Admin role
-            const defaultSelection = allRolesWithPermissions.find(p => p.id === 'Collector') || allRolesWithPermissions.find(p => p.id !== 'Admin');
-            if (defaultSelection) { setSelectedRole(defaultSelection.id);
-            } else if (allRolesWithPermissions.length > 0) { setSelectedRole(allRolesWithPermissions[0].id); }
+            const defaultSelection = allRolesWithPermissions.find(p => p.id === 'Admin') || allRolesWithPermissions[0];
+            if (defaultSelection) { setSelectedRole(defaultSelection.id); }
             
         } catch (error) { console.error("Error fetching permissions:", error); setPermError("Failed to load permissions data.");
         } finally { setIsPermLoading(false); }
     }, [userProfile?.role, availableRoles]);
 
     const fetchSystemSettings = useCallback(async () => {
+        // This function now also fetches the logo URL
         if (userProfile?.role !== 'Admin') return;
         setIsSysSettingsLoading(true);
         try {
             const settingsRef = doc(db, 'settings', 'system');
             const settingsSnap = await getDoc(settingsRef);
             if (settingsSnap.exists()) {
-                setMonthlyDebit(settingsSnap.data().monthlyDebit || 0);
-                setInstallmentPaymentDate(settingsSnap.data().installmentPaymentDate || 1);
+                const settings = settingsSnap.data();
+                setMonthlyDebit(settings.monthlyDebit || 0);
+                setInstallmentPaymentDate(settings.installmentPaymentDate || 1);
+                setInstituteLogoUrl(settings.instituteLogoUrl || null); // Fetch the logo URL
             }
         } catch (error) { console.error("Error fetching system settings:", error); setSysSettingsError("Failed to load system settings.");
         } finally { setIsSysSettingsLoading(false); }
@@ -386,7 +383,15 @@ const SettingsPage: React.FC = () => {
             fetchSystemSettings();
             fetchCollectorsForRoleAssignment();
         } else {
-            // Clear sensitive admin data if user is not an Admin
+            // Non-admins also need to fetch system settings to see the logo
+            const fetchLogo = async () => {
+                const settingsRef = doc(db, 'settings', 'system');
+                const settingsSnap = await getDoc(settingsRef);
+                if (settingsSnap.exists()) {
+                    setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+                }
+            };
+            fetchLogo();
             setPermissionsData([]);
             setCollectors([]);
             setMonthlyDebit(0);
@@ -412,58 +417,44 @@ const SettingsPage: React.FC = () => {
                     await updateDoc(userDocRef, { collectorName: displayName });
                 }
                 setProfileMessage({ type: 'success', text: 'تم تحديث الاسم بنجاح.' });
-                 await refreshUserProfile(); // Re-fetch profile to update context
+                 await refreshUserProfile();
             } catch (error: any) { setProfileMessage({ type: 'error', text: `فشل تحديث الملف الشخصي: ${error.message}` });
             } finally { setIsProfileLoading(false); }
         }
     };
 
+    // UPDATED: This function now saves the logo URL to the central system settings
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         setProfileMessage(null); 
-        
-        if (!user || !userProfile) {
-            setProfileMessage({ type: 'error', text: "يجب تسجيل الدخول لرفع صورة." });
-            return;
+        if (userProfile?.role !== 'Admin') { 
+            setProfileMessage({ type: 'error', text: "ليس لديك صلاحية لتغيير الشعار." }); 
+            return; 
         }
-
         const file = e.target.files?.[0];
         if (!file) return;
-
-        const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-        if (file.size > MAX_FILE_SIZE_BYTES) {
-            setProfileMessage({ type: 'error', text: `حجم الصورة يتجاوز الحد المسموح به (${MAX_FILE_SIZE_BYTES / (1024 * 1024)} ميغابايت).` });
-            return;
-        }
+        if (file.size > 10 * 1024 * 1024) { setProfileMessage({ type: 'error', text: `حجم الصورة يتجاوز الحد المسموح به (10 ميغابايت).` }); return; }
 
         setIsProfileLoading(true);
-
         try {
-            const imageRef = ref(storage, `profile_images/${user.uid}/profile.jpg`);
+            // Upload to a central, non-user-specific location
+            const imageRef = ref(storage, `system/institute_logo.jpg`);
             await uploadBytes(imageRef, file);
             const photoURL = await getDownloadURL(imageRef);
-
-            if (user.photoURL !== photoURL) {
-                await updateProfile(user, { photoURL });
-            }
-
-            const userDocRef = doc(db, 'collectors', user.uid);
-            await updateDoc(userDocRef, { photoURL: photoURL });
             
-            await refreshUserProfile(); // Re-fetch profile to update context and trigger UI re-render
+            // Save the URL in the system settings document
+            const settingsRef = doc(db, 'settings', 'system');
+            await setDoc(settingsRef, { instituteLogoUrl: photoURL }, { merge: true });
 
-            setProfileMessage({ type: 'success', text: 'تم رفع صورة الملف الشخصي بنجاح!' });
+            // Update the local state to show the new logo immediately
+            setInstituteLogoUrl(photoURL);
+            
+            setProfileMessage({ type: 'success', text: 'تم تحديث شعار المعهد بنجاح!' });
         } catch (error: any) {
             console.error("Error uploading image:", error);
-            if (error.code === 'storage/unauthorized') {
-                setProfileMessage({ type: 'error', text: "صلاحيات الرفع غير كافية. تأكد أنك مسؤول ولديك القواعد الصحيحة." });
-            } else if (error.code === 'storage/canceled') {
-                setProfileMessage({ type: 'error', text: "تم إلغاء الرفع." });
-            } else {
-                setProfileMessage({ type: 'error', text: `فشل رفع الصورة: ${error.message}` });
-            }
+            setProfileMessage({ type: 'error', text: `فشل رفع الشعار: ${error.message}` });
         } finally {
             setIsProfileLoading(false);
-            e.target.value = ''; // Clear the input field
+            e.target.value = '';
         }
     };
 
@@ -481,9 +472,7 @@ const SettingsPage: React.FC = () => {
             await reauthenticateWithCredential(user, credential);
             await updatePassword(user, newPassword);
             setPwdSuccess("تم تحديث كلمة المرور بنجاح.");
-            setCurrentPassword('');
-            setNewPassword('');
-            setConfirmPassword('');
+            setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
         } catch (err: any) {
             if (err.code === 'auth/wrong-password') { setPwdError("كلمة المرور الحالية التي أدخلتها غير صحيحة.");
             } else if (err.code === 'auth/requires-recent-login') { setPwdError('هذه العملية حساسة وتتطلب إعادة تسجيل دخول حديثة. الرجاء الخروج ثم الدخول مرة أخرى.');
@@ -493,33 +482,29 @@ const SettingsPage: React.FC = () => {
         }
     };
 
-    // REMOVED useCallback here to address potential state re-rendering issues
     const handlePermissionChange = (module: keyof AppPermissions, key: string) => {
-        console.log('handlePermissionChange called for:', module, key); // Log the module and key being changed
-
-        setPermissionsData(currentData => {
-            const updatedPermissionsData = currentData.map(rolePerm => {
-                if (rolePerm.id === selectedRole) {
-                    const updatedPermissions = { ...rolePerm.permissions };
-                    // Special handling for reports as it only has 'view'
-                    if (module === 'reports') {
-                        updatedPermissions.reports.view = !updatedPermissions.reports.view;
-                    } else {
-                        (updatedPermissions[module] as any)[key] = !(updatedPermissions[module] as any)[key];
-                    }
-                    console.log('handlePermissionChange - Updating role:', selectedRole, 'New module permissions:', updatedPermissions[module]); // Log the new module state
-                    return { ...rolePerm, permissions: updatedPermissions };
-                }
-                return rolePerm;
-            });
-            console.log('handlePermissionChange - Full permissionsData after update:', updatedPermissionsData); // Log the entire updated state
-            return updatedPermissionsData;
-        });
+        setPermissionsData(currentData =>
+          currentData.map(rolePerm => {
+            if (rolePerm.id === selectedRole) {
+              const newPermissions = {
+                ...rolePerm.permissions,
+                [module]: {
+                  ...rolePerm.permissions[module],
+                  [key]: !(rolePerm.permissions[module] as any)[key],
+                },
+              };
+              if (module === 'reports') {
+                  newPermissions.reports = { view: !rolePerm.permissions.reports.view };
+              }
+              return { ...rolePerm, permissions: newPermissions };
+            }
+            return rolePerm;
+          })
+        );
     };
 
     const handleSavePermissions = async () => {
         if (!selectedRole) { setPermError("No role selected."); return; }
-        
         const roleDataToSave = permissionsData.find(p => p.id === selectedRole);
         if (!roleDataToSave) { setPermError("Could not find data for the selected role."); return; }
         setIsPermLoading(true);
@@ -527,7 +512,7 @@ const SettingsPage: React.FC = () => {
         setPermSuccess(null);
         try {
             const permDocRef = doc(db, 'permissions', selectedRole);
-            await setDoc(permDocRef, roleDataToSave.permissions, { merge: true }); // Use merge to avoid overwriting entire document
+            await setDoc(permDocRef, roleDataToSave.permissions, { merge: true });
             setPermSuccess(`تم تحديث صلاحيات دور '${roleTranslations[selectedRole] || selectedRole}' بنجاح!`);
             setTimeout(() => setPermSuccess(null), 3000);
         } catch (error) { console.error("Error saving permissions:", error); setPermError("Failed to save permissions.");
@@ -539,13 +524,11 @@ const SettingsPage: React.FC = () => {
         setIsSysSettingsLoading(true);
         setSysSettingsSuccess(null);
         setSysSettingsError(null);
-
         if (installmentPaymentDate < 1 || installmentPaymentDate > 31) {
             setSysSettingsError("يوم استحقاق الأقساط يجب أن يكون بين 1 و 31.");
             setIsSysSettingsLoading(false);
             return;
         }
-
         try {
             const settingsRef = doc(db, 'settings', 'system');
             await setDoc(settingsRef, {
@@ -567,19 +550,14 @@ const SettingsPage: React.FC = () => {
             setRoleAssignmentError("Please select a collector and a role."); 
             return; 
         }
-        
         setIsRoleAssignmentLoading(true);
         setRoleAssignmentError(null);
         setRoleAssignmentSuccess(null);
         try {
             const collectorRef = doc(db, 'collectors', selectedCollectorId);
-            // Update the role in Firestore
             await updateDoc(collectorRef, { role: selectedCollectorRole });
-            
-            // The onCollectorRoleChange Cloud Function will handle setting custom claims based on this Firestore update.
-            
             setRoleAssignmentSuccess(`تم تحديث دور المستخدم بنجاح!`);
-            fetchCollectorsForRoleAssignment(); // Refresh the list to show updated roles
+            fetchCollectorsForRoleAssignment();
             setTimeout(() => setRoleAssignmentSuccess(null), 3000);
         } catch (error) { 
             console.error("Error assigning role:", error); 
@@ -588,15 +566,15 @@ const SettingsPage: React.FC = () => {
             setIsRoleAssignmentLoading(false); 
         }
     };
-
-    // The selectedRolePermissions is derived from permissionsData based on selectedRole
+    
     const selectedRolePermissions = permissionsData.find(p => p.id === selectedRole)?.permissions;
 
     return (
         <div className="max-w-7xl mx-auto mt-4 p-4" dir="rtl">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1">
-                    <ProfileCard user={user} userProfile={userProfile} userPhotoURL={userProfile?.photoURL || user?.photoURL || null} />
+                    {/* Pass the new instituteLogoUrl state to the ProfileCard */}
+                    <ProfileCard user={user} userProfile={userProfile} instituteLogoUrl={instituteLogoUrl} />
                 </div>
                 <div className="lg:col-span-2 space-y-8">
                     <ProfileUpdateCard
@@ -609,7 +587,6 @@ const SettingsPage: React.FC = () => {
                         isAdmin={userProfile?.role === 'Admin'}
                         profileMessage={profileMessage}
                     />
-
                     <ChangePasswordCard
                         currentPassword={currentPassword} setCurrentPassword={setCurrentPassword}
                         newPassword={newPassword} setNewPassword={setNewPassword}
@@ -618,7 +595,6 @@ const SettingsPage: React.FC = () => {
                         pwdSuccess={pwdSuccess}
                         isPwdLoading={isPwdLoading} handlePasswordChange={handlePasswordChange}
                     />
-
                     {userProfile?.role === 'Admin' && (
                         <AdminPanel
                             monthlyDebit={monthlyDebit} setMonthlyDebit={setMonthlyDebit}

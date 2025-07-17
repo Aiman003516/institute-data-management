@@ -2,7 +2,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '../../firebase';
+import { functions, db } from '../../firebase'; // Import db
+import { doc, getDoc } from 'firebase/firestore'; // Import doc and getDoc
 
 interface Student {
     id: string;
@@ -25,6 +26,7 @@ const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
 
+
 const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [generationTimestamp, setGenerationTimestamp] = useState<Date | null>(null);
@@ -32,6 +34,18 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // New state for logo
+
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system');
+            const settingsSnap = await getDoc(settingsRef);
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -132,8 +146,8 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
             </div>
 
             {isModalOpen && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4" dir="rtl">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl flex flex-col">
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-start z-50 p-4" dir="rtl">
+                    <div className="report-modal-content bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col"> {/* Added max-h-[95vh] and flex-col */}
                         <div className="p-4 flex justify-between items-center border-b no-print">
                             <h2 className="text-xl font-bold text-theme-dark-primary">معاينة تقرير الطلاب</h2>
                             <div className="flex items-center gap-2">
@@ -151,42 +165,49 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
                             </div>
                         </div>
 
-                        <div className="printable-area">
-                            <div className="p-6">
+                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar"> {/* Added overflow-y-auto and flex-1 */}
+                            <div className="text-center mb-3">
+                                <div className="mx-auto h-12 w-12 mb-1">
+                                    <img 
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} 
+                                        alt="Institute Logo" 
+                                        className="w-full h-full object-contain" 
+                                    />
+                                </div>
                                 <h1 className="text-2xl font-bold text-center mb-6">تقرير جميع الطلاب</h1>
-                                <table className="w-full text-sm text-right border-collapse border border-gray-300">
-                                    <thead className="bg-gray-200 text-gray-700">
-                                        <tr>
-                                            <th className="border border-gray-300 p-2 w-[5%]">#</th>
-                                            <th className="border border-gray-300 p-2 w-[25%]">اسم الطالب</th>
-                                            <th className="border border-gray-300 p-2 w-[15%]">الهوية</th>
-                                            <th className="border border-gray-300 p-2 w-[15%]">الهاتف</th>
-                                            <th className="border border-gray-300 p-2 w-[15%]">الفرع</th>
-                                            <th className="border border-gray-300 p-2 w-[15%]">تاريخ الإلتحاق</th>
-                                            <th className="border border-gray-300 p-2 w-[10%]">الحالة</th>
+                            </div>
+                            <table className="w-full text-sm text-right border-collapse border border-gray-300">
+                                <thead className="bg-gray-200 text-gray-700">
+                                    <tr>
+                                        <th className="border border-gray-300 p-2 w-[5%]">#</th>
+                                        <th className="border border-gray-300 p-2 w-[25%]">اسم الطالب</th>
+                                        <th className="border border-gray-300 p-2 w-[15%]">الهوية</th>
+                                        <th className="border border-gray-300 p-2 w-[15%]">الهاتف</th>
+                                        <th className="border border-gray-300 p-2 w-[15%]">الفرع</th>
+                                        <th className="border border-gray-300 p-2 w-[15%]">تاريخ الإلتحاق</th>
+                                        <th className="border border-gray-300 p-2 w-[10%]">الحالة</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {students.map((student, index) => (
+                                        <tr key={student.id} className="even:bg-gray-50">
+                                            <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
+                                            <td className="border border-gray-300 p-2 font-medium text-gray-800">{student.fullName}</td>
+                                            <td className="border border-gray-300 p-2">{student.nationalId || '-'}</td>
+                                            <td className="border border-gray-300 p-2">{student.phone || '-'}</td>
+                                            <td className="border border-gray-300 p-2">{student.branchName || '-'}</td>
+                                            <td className="border border-gray-300 p-2">{student.enrollmentDate || '-'}</td>
+                                            <td className="border border-gray-300 p-2 text-center">
+                                                <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{student.status === 'Active' ? 'نشط' : 'متوقف'}</span>
+                                            </td>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        {students.map((student, index) => (
-                                            <tr key={student.id} className="even:bg-gray-50">
-                                                <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
-                                                <td className="border border-gray-300 p-2 font-medium text-gray-800">{student.fullName}</td>
-                                                <td className="border border-gray-300 p-2">{student.nationalId || '-'}</td>
-                                                <td className="border border-gray-300 p-2">{student.phone || '-'}</td>
-                                                <td className="border border-gray-300 p-2">{student.branchName || '-'}</td>
-                                                <td className="border border-gray-300 p-2">{student.enrollmentDate || '-'}</td>
-                                                <td className="border border-gray-300 p-2 text-center">
-                                                    <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{student.status === 'Active' ? 'نشط' : 'متوقف'}</span>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500">
-                                <span>الإجمالي: {students.length} طالب</span>
-                                {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp.toLocaleTimeString('ar-EG')}</span>}
-                            </div>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500 no-print"> {/* Added no-print */}
+                            <span>الإجمالي: {students.length} طالب</span>
+                            {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp.toLocaleTimeString('ar-EG')}</span>}
                         </div>
                     </div>
                 </div>

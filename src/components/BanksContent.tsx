@@ -298,7 +298,7 @@ const BanksContent: React.FC = () => {
             <div className="bg-white rounded-lg shadow-lg p-4 border">
                 <div className="flex justify-between items-center mb-3 min-h-[36px]">
                     <div className="flex items-center gap-x-3">
-                        <h2 className="text-lg font-semibold text-theme-dark-primary">جدول الإدخالات البنكية</h2>
+                        <h2 className="text-lg font-semibold text-theme-dark-primary">شاشة الإدخالات البنكية</h2>
                         {canDelete && selectedIds.length > 0 && (
                             <button onClick={handleDeleteSelected} className="bg-theme-accent-red text-white py-1 px-3 rounded-md flex items-center text-sm font-semibold" disabled={isLoading}>{`حذف (${selectedIds.length})`}</button>
                         )}

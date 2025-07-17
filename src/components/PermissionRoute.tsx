@@ -43,19 +43,14 @@ interface PermissionRouteProps {
  * It uses the 'useAuth' hook to get the current user's permissions.
  */
 const PermissionRoute: React.FC<PermissionRouteProps> = ({ requiredPermission, children }) => {
-    const { permissions, authLoading, userProfile } = useAuth();
+    const { permissions, authLoading } = useAuth();
 
     // While authentication status is loading, show a loading indicator.
     if (authLoading) {
         return <div className="flex justify-center items-center h-screen">Loading...</div>;
     }
 
-    // Admins have access to everything, bypassing specific permission checks.
-    if (userProfile?.role === 'Admin') {
-        return children ? <>{children}</> : <Outlet />;
-    }
-
-    // For non-admins, check if they have the specific permission required for the route.
+    // For all users, check if they have the specific permission required for the route.
     if (!hasPermission(permissions, requiredPermission)) {
         // If the user lacks the permission, redirect them to an "Unauthorized" page.
         return <Navigate to="/unauthorized" replace />;

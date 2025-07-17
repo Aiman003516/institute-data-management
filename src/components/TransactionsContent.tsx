@@ -15,10 +15,14 @@ import {
 } from 'firebase/firestore';
 import InfoModal from './common/InfoModal';
 import SearchableSelect from './common/SearchableSelect';
+import { PaymentReceiptModal } from './PaymentReceipt';
 
+// --- Icons ---
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
+const ReceiptIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
 
+// --- Interfaces ---
 interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; description?: string; createdBy?: string; createdAt?: any; newRemainingBalance?: number; }
 interface StudentFinancialInfo { id: string; fullName: string; remainingBalance: number; courseCost: number; branchId: string; createdBy: string; phone?: string; nationalId?: string; monthlyInstallment?: number; } 
 interface CollectorInfo { id: string; collectorName: string; }
@@ -49,7 +53,8 @@ const TransactionsContent: React.FC = () => {
     const [selectedStudentPaid, setSelectedStudentPaid] = useState<number | null>(null);
     const [systemMonthlyInstallment, setSystemMonthlyInstallment] = useState<number>(0);
     const [selectedStudentMonthlyInstallment, setSelectedStudentMonthlyInstallment] = useState<number | null>(null);
-
+    const [receiptToPrint, setReceiptToPrint] = useState<any | null>(null);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
 
     const canAdd = permissions?.transactions?.add || false;
     const canEdit = permissions?.transactions?.edit || false;
@@ -77,8 +82,10 @@ const TransactionsContent: React.FC = () => {
         const fetchSystemSettings = async () => {
             try {
                 const settingsDoc = await getDoc(doc(db, 'settings', 'system'));
-                if (settingsDoc.exists() && settingsDoc.data().monthlyDebit) {
-                    setSystemMonthlyInstallment(settingsDoc.data().monthlyDebit);
+                if (settingsDoc.exists()) {
+                    const settingsData = settingsDoc.data();
+                    setSystemMonthlyInstallment(settingsData.monthlyDebit || 0);
+                    setInstituteLogoUrl(settingsData.instituteLogoUrl || null);
                 }
             } catch (error) {
                 console.error("Error fetching system settings:", error);
@@ -151,15 +158,22 @@ const TransactionsContent: React.FC = () => {
                     const newCredit = dataToSave.credit;
                     const balanceAdjustment = originalCredit - newCredit;
                     finalBalance = currentStudentBalance + balanceAdjustment;
+                    
+                    const dataWithNoSequence = { ...dataToSave };
+                    delete (dataWithNoSequence as any).sequence; // Do not update sequence on edit
 
                     transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) });
-                    transaction.update(transactionRef, { ...dataToSave, lastModifiedAt: serverTimestamp(), newRemainingBalance: finalBalance });
+                    transaction.update(transactionRef, { ...dataWithNoSequence, lastModifiedAt: serverTimestamp(), newRemainingBalance: finalBalance });
                 } else {
                     const newTransactionRef = doc(collection(db, 'transactions'));
+                    // Generate sequence based on the new document's ID
+                    const newSequence = `TR-${newTransactionRef.id.slice(0, 6).toUpperCase()}`;
+                    
                     finalBalance = currentStudentBalance - dataToSave.credit;
                     transaction.update(studentRef, { remainingBalance: increment(-dataToSave.credit) });
                     transaction.set(newTransactionRef, { 
-                        ...dataToSave, 
+                        ...dataToSave,
+                        sequence: newSequence, // Save the permanent sequence
                         createdBy: user.uid, 
                         createdAt: serverTimestamp(),
                         newRemainingBalance: finalBalance
@@ -169,7 +183,6 @@ const TransactionsContent: React.FC = () => {
             });
 
             setStudents(prevStudents => prevStudents.map(s => s.id === dataToSave.studentId ? { ...s, remainingBalance: newRemainingBalance } : s));
-
             setIsFormOpen(false);
         } catch (error) {
             console.error("Transaction failed: ", error);
@@ -216,7 +229,8 @@ const TransactionsContent: React.FC = () => {
         const today = new Date().toISOString().split('T')[0];
         setEditingTransaction(null);
         
-        setFormData({ ...initialFormData, sequence: `TR-${Date.now().toString().slice(-6)}`, transactionDate: today });
+        // UPDATED: Sequence is generated on save, so we show a placeholder.
+        setFormData({ ...initialFormData, sequence: 'سيتم إنشاؤه بعد الحفظ', transactionDate: today });
         setSelectedStudentBalance(null);
         setSelectedStudentPaid(null);
         setSelectedStudentMonthlyInstallment(null);
@@ -280,7 +294,6 @@ const TransactionsContent: React.FC = () => {
     const branchOptions = useMemo(() => branches.map(b => ({ value: b.id, label: b.branchName })), [branches]);
     const collectorOptions = useMemo(() => collectors.map(c => ({ value: c.id, label: c.collectorName })), [collectors]);
 
-
     return (
         <div className="h-full" dir="rtl">
             <InfoModal isOpen={isInfoModalOpen} onClose={() => setIsInfoModalOpen(false)} title="عملية مرفوضة" message={infoModalMessage} />
@@ -311,7 +324,7 @@ const TransactionsContent: React.FC = () => {
                                     <th className="px-2 text-right">دائن</th>
                                     <th className="px-2 text-right">المبلغ المسدد</th>
                                     <th className="px-2 text-right">المبلغ المتبقي</th>
-                                    {canDelete && <th className="px-2 text-center">إجراءات</th>}
+                                    <th className="px-2 text-center">إجراءات</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -324,11 +337,12 @@ const TransactionsContent: React.FC = () => {
                                         <td className="px-2 text-green-600">{t.credit > 0 ? t.credit.toLocaleString() : '-'}</td>
                                         <td className="px-2 text-blue-600">{t.totalPaid !== null ? t.totalPaid.toLocaleString() : '-'}</td>
                                         <td className="px-2 text-red-600">{t.balanceAfter !== null ? t.balanceAfter?.toLocaleString() : '-'}</td>
-                                        {canDelete && (
-                                            <td className="px-2 text-center">
+                                        <td className="px-2 text-center flex justify-center items-center gap-x-2">
+                                            <button onClick={(e) => { e.stopPropagation(); setReceiptToPrint(t); }} className="text-blue-500 hover:text-blue-700 p-1 rounded-full hover:bg-blue-100" title="طباعة سند قبض"><ReceiptIcon /></button>
+                                            {canDelete && (
                                                 <button onClick={(e) => { e.stopPropagation(); handleDelete([t.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
-                                            </td>
-                                        )}
+                                            )}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -395,6 +409,16 @@ const TransactionsContent: React.FC = () => {
                         </form>
                     </div>
                 </div>
+            )}
+            
+            {receiptToPrint && (
+                <PaymentReceiptModal 
+                    transaction={receiptToPrint}
+                    student={students.find(s => s.id === receiptToPrint.studentId)}
+                    collector={collectors.find(c => c.id === receiptToPrint.collectorId)}
+                    instituteLogoUrl={instituteLogoUrl}
+                    onClose={() => setReceiptToPrint(null)}
+                />
             )}
         </div>
     );

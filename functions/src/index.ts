@@ -23,7 +23,20 @@ setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 export const createAdminUserWithInvite = onCall(async (request) => {
     const { email, password, nameAr, invitationCode } = request.data;
 
-    // --- 1. Basic Validation ---
+    // --- 1. Define the default permissions for a new Admin role ---
+    const defaultAdminPermissions = {
+        permissions: {
+            branches: { view: true, add: true, edit: true, delete: true },
+            collectors: { view: true, add: true, edit: true, delete: true },
+            batches: { view: true, add: true, edit: true, delete: true },
+            students: { view: true, add: true, edit: true, delete: true, bulkAdd: true, viewReport: true },
+            transactions: { view: true, add: true, edit: true, delete: true },
+            banks: { view: true, add: true, edit: true, delete: true, bulkAdd: true },
+            reports: { view: true },
+        }
+    };
+
+    // --- 2. Basic Validation ---
     if (!email || !password || !nameAr || !invitationCode) {
         throw new HttpsError("invalid-argument", "Missing required fields for signup.");
     }
@@ -34,40 +47,42 @@ export const createAdminUserWithInvite = onCall(async (request) => {
     const inviteRef = db.collection('invitations').doc('initial-admin-invite');
 
     try {
-        // --- 2. Atomic Transaction to Verify and Consume the Invite Code ---
+        // --- 3. Atomic Transaction to Verify and Consume the Invite Code ---
         await db.runTransaction(async (transaction) => {
             const inviteDoc = await transaction.get(inviteRef);
-
             if (!inviteDoc.exists || inviteDoc.data()?.code !== invitationCode) {
                 throw new HttpsError("not-found", "Invalid or expired invitation code.");
             }
-            
-            // If code is valid, delete it within the transaction to prevent reuse
             transaction.delete(inviteRef);
         });
 
-        // --- 3. If Transaction Succeeds, Create the User ---
+        // --- 4. If Transaction Succeeds, Create the User ---
         const userRecord = await admin.auth().createUser({
             email: email,
             password: password,
             displayName: nameAr,
         });
 
-        // --- 4. Create the User's Profile in Firestore ---
+        // --- 5. Create the User's Profile in Firestore ---
         await db.collection("collectors").doc(userRecord.uid).set({
             collectorName: nameAr,
             email: email,
-            role: 'Admin', // First user is always an Admin
-            createdBy: userRecord.uid, // The user created themselves
+            role: 'Admin',
+            createdBy: userRecord.uid,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            branchId: 'main', // Default branch ID for the initial admin
+            branchId: 'main',
         });
 
-        // --- 5. Set Custom Claim for Admin Role ---
-        await admin.auth().setCustomUserClaims(userRecord.uid, { admin: true });
+        // --- 6. Set Custom Claim for Admin Role ---
+        await admin.auth().setCustomUserClaims(userRecord.uid, { role: 'Admin' });
+        
+        // --- 7. (FIXED) Create the Admin permissions document in the 'permissions' collection ---
+        const permDocRef = db.collection("permissions").doc("Admin");
+        // Save only the inner permissions object to match the frontend's expected structure
+        await permDocRef.set(defaultAdminPermissions.permissions);
 
-        logger.info(`Successfully created initial admin user ${userRecord.uid} with email ${email}.`);
-        return { success: true, message: "Account created successfully!" };
+        logger.info(`Successfully created initial admin user ${userRecord.uid} and ensured 'Admin' permissions document exists.`);
+        return { success: true, message: "Account and Admin role created successfully!" };
 
     } catch (error: any) {
         // Handle specific errors
@@ -75,7 +90,7 @@ export const createAdminUserWithInvite = onCall(async (request) => {
             throw new HttpsError("already-exists", "This email is already in use by another account.");
         }
         if (error instanceof HttpsError) {
-            throw error; // Re-throw HttpsError from the transaction
+            throw error; // Re-throw HttpsError
         }
         // Generic error
         logger.error("Error creating initial admin user:", error);
@@ -965,8 +980,8 @@ export const createCollectorUser = onCall(async (request) => {
             createdBy: callerUid,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        await admin.auth().setCustomUserClaims(userRecord.uid, { admin: role === 'Admin' });
-        logger.info(`Custom claim 'admin' set to ${role === 'Admin'} for user ${userRecord.uid}`);
+        await admin.auth().setCustomUserClaims(userRecord.uid, { role: role });
+        logger.info(`Custom claim 'role' set to '${role}' for user ${userRecord.uid}`);
         return { success: true, message: "User created successfully! Please set their permissions.", uid: userRecord.uid };
     } catch (error: any) {
         if (error.code === 'auth/email-already-exists') {
@@ -991,10 +1006,9 @@ export const onCollectorRoleChange = onDocumentUpdated("collectors/{collectorId}
         return null;
     }
     const newRole = afterData.role;
-    const isAdmin = newRole === 'Admin';
     try {
-        await admin.auth().setCustomUserClaims(collectorId, { admin: isAdmin });
-        logger.info(`Custom claim 'admin' set to ${isAdmin} for collector ${collectorId}.`);
+        await admin.auth().setCustomUserClaims(collectorId, { role: newRole });
+        logger.info(`Custom claim 'role' set to '${newRole}' for collector ${collectorId}.`);
         await admin.auth().revokeRefreshTokens(collectorId);
         logger.info(`Refresh tokens revoked for collector ${collectorId} to force claim propagation.`);
     } catch (error) {

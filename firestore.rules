@@ -5,10 +5,10 @@ service cloud.firestore {
     
     // HELPER FUNCTIONS =======================================================
     
-    // Returns true if the requesting user has the 'Admin' role via custom claims.
-    // This is the most secure and efficient way to check for an admin.
+    // (FIXED) Returns true if the requesting user has the 'Admin' role via custom claims.
     function isAdmin() {
-      return request.auth.token.admin == true;
+      // This now correctly checks for the 'role' custom claim set by your Cloud Function.
+      return request.auth.token.role == 'Admin';
     }
     
     // Returns true if the requesting user is the owner of the document.
@@ -23,6 +23,7 @@ service cloud.firestore {
 
     // Checks if the user's role has a specific permission for a module (e.g., 'students', 'add').
     function hasPermission(module, action) {
+      // This function relies on being able to read the /permissions/{role} document.
       return get(/databases/$(database)/documents/permissions/$(getRole())).data[module][action] == true;
     }
     
@@ -31,14 +32,16 @@ service cloud.firestore {
     
     // --- Core System Collections ---
     
-    // The 'permissions' collection can only be read or written to by an Admin.
+    // (FIXED) The 'permissions' collection can be read by any authenticated user,
+    // but only written to by an Admin. This is necessary for hasPermission() to work.
     match /permissions/{roleId} {
-      allow read, write: if isAdmin();
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
     }
     
     // The 'settings' collection can only be managed by an Admin.
     match /settings/{docId} {
-       allow read, write: if isAdmin();
+        allow read, write: if isAdmin();
     }
     
     // The 'invitations' collection is only accessible by backend Cloud Functions.
@@ -49,7 +52,6 @@ service cloud.firestore {
     // --- User Profiles (Collectors Collection) ---
     match /collectors/{userId} {
       // An Admin can read any profile. A user can always read their own profile.
-      // This is CRITICAL for the permission system to work.
       allow read: if isAdmin() || isOwner(userId);
       
       // An Admin or anyone with the 'add' permission for 'collectors' can create a new user.
@@ -63,6 +65,7 @@ service cloud.firestore {
     }
 
     // --- Data Management Collections ---
+    // These rules now correctly use the fixed helper functions.
     
     match /branches/{branchId} {
       allow read: if isAdmin() || hasPermission('branches', 'view');

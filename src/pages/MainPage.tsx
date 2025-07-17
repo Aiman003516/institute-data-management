@@ -2,20 +2,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink as RouterNavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
+import { doc, getDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 
-// --- (Icons components remain the same) ---
-const NotificationIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>;
+// --- (Icons components) ---
+// REMOVED: NotificationIcon component definition
+
 const LogoutIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
 const SettingsIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 0 2.4l-.15.08a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1 0-2.4l.15.08a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
 const ChevronDownIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-
-// New Profile Picture Placeholder/Icon
-const ProfilePicturePlaceholder = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-gray-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>
-);
-
 
 const NavLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => {
     return (
@@ -36,9 +32,21 @@ const NavLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, chil
 
 const MainPage: React.FC = () => {
     const navigate = useNavigate();
-    const { userProfile, permissions } = useAuth(); // Destructure userProfile
+    const { userProfile, permissions } = useAuth();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system');
+            const settingsSnap = await getDoc(settingsRef);
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     const handleSignOut = async () => {
         try {
@@ -64,7 +72,6 @@ const MainPage: React.FC = () => {
 
     return (
         <div className="flex flex-col min-h-screen bg-theme-light-secondary" dir="rtl">
-            {/* Added the "no-print" class here */}
             <header className="bg-white shadow-md sticky top-0 z-30 no-print">
                 <div className="container mx-auto px-4">
                     <div className="flex items-center justify-between h-14">
@@ -84,20 +91,18 @@ const MainPage: React.FC = () => {
                             </nav>
                         </div>
                         <div className="flex items-center gap-4">
-                            <button className="text-theme-accent-gray hover:text-delft-blue">
-                                <NotificationIcon />
-                            </button>
+                            {/* REMOVED: Notification button */}
                             
                             <div className="relative" ref={dropdownRef}>
                                 <button
                                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                                     className="flex items-center gap-2 cursor-pointer p-1 rounded-md hover:bg-gray-100"
                                 >
-                                    {userProfile?.photoURL ? (
-                                        <img src={userProfile.photoURL} alt="User Profile" className="h-8 w-8 rounded-full object-cover" />
-                                    ) : (
-                                        <ProfilePicturePlaceholder /> // Fallback placeholder
-                                    )}
+                                    <img 
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"}
+                                        alt="Logo" 
+                                        className="h-8 w-8 object-contain"
+                                    />
                                     <span className="text-gray-700">
                                         أهلاً بك، <span className="font-semibold">{userProfile?.collectorName || 'مستخدم'}</span>
                                     </span>

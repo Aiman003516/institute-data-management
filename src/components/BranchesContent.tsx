@@ -250,11 +250,20 @@ const BranchesContent: React.FC = () => {
                     <div className="p-4 rounded-xl shadow-2xl w-full max-w-md border bg-white/95" dir="rtl">
                         <h2 className="text-lg font-bold text-theme-dark-primary mb-3">{editingBranch ? 'تعديل فرع' : 'إضافة فرع جديد'}</h2>
                         <form onSubmit={handleFormSubmit} className="space-y-px">
-                            <input name="branchCode" placeholder="كود الفرع" value={formData.branchCode} className="w-full px-2 py-1 text-sm border rounded-none bg-gray-100 cursor-not-allowed" required disabled />
-                            <input name="branchName" placeholder="اسم الفرع" value={formData.branchName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" required />
-                            <input name="city" placeholder="المدينة" value={formData.city} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />
-                            <input name="address" placeholder="العنوان" value={formData.address} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-none" />
-                            {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-2 items-center">
+                                <label htmlFor="branchCode" className="text-sm font-medium text-gray-700 text-right">كود الفرع:</label>
+                                <input id="branchCode" name="branchCode" value={formData.branchCode} className="w-full px-2 py-1 text-sm border rounded-md bg-gray-100 cursor-not-allowed" required disabled />
+
+                                <label htmlFor="branchName" className="text-sm font-medium text-gray-700 text-right">اسم الفرع:</label>
+                                <input id="branchName" name="branchName" value={formData.branchName} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-md" required />
+
+                                <label htmlFor="city" className="text-sm font-medium text-gray-700 text-right">المدينة:</label>
+                                <input id="city" name="city" value={formData.city} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-md" />
+
+                                <label htmlFor="address" className="text-sm font-medium text-gray-700 text-right">العنوان:</label>
+                                <input id="address" name="address" value={formData.address} onChange={handleInputChange} className="w-full px-2 py-1 text-sm border rounded-md" />
+                            </div>
+                            {formError && <p className="col-span-2 text-red-500 text-xs text-center bg-red-100 p-2 rounded-md">{formError}</p>}
                             <div className="flex justify-end space-x-4 space-x-reverse pt-2">
                                 <button type="button" onClick={() => setIsFormOpen(false)} className="m-1 px-5 py-1.5 text-sm border rounded-lg">إلغاء</button>
                                 <button type="submit" className="m-1 px-5 py-1.5 text-sm bg-delft-blue text-white rounded-lg" disabled={isLoading}>{isLoading ? 'جاري...' : 'حفظ'}</button>

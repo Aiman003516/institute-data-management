@@ -3,7 +3,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import SearchableSelect from '../common/SearchableSelect';
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '../../firebase';
+import { functions, db } from '../../firebase'; // Import db
+import { doc, getDoc } from 'firebase/firestore'; // Import doc and getDoc specifically
 
 // --- INTERFACES ---
 interface Student {
@@ -40,6 +41,18 @@ const StudentsByBranchReport: React.FC<StudentsByBranchReportProps> = ({ student
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // New state for logo
+
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system'); // Use doc from firestore
+            const settingsSnap = await getDoc(settingsRef); // Use getDoc from firestore
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     const branchOptions = useMemo(() => {
         return [{ value: '', label: 'جميع الفروع' }, ...branches.map(b => ({ value: b.id, label: b.branchName }))];
@@ -179,8 +192,9 @@ const StudentsByBranchReport: React.FC<StudentsByBranchReportProps> = ({ student
             </div>
 
             {isModalOpen && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4" dir="rtl">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl flex flex-col">
+                <div>
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-start z-50 p-4" dir="rtl">
+                    <div className="report-modal-content bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col"> {/* Added max-h-[95vh] and flex-col */}
                         <div className="p-4 flex justify-between items-center border-b no-print">
                             <h2 className="text-xl font-bold text-theme-dark-primary">معاينة التقرير</h2>
                             <div className="flex items-center gap-2">
@@ -197,35 +211,41 @@ const StudentsByBranchReport: React.FC<StudentsByBranchReportProps> = ({ student
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-2xl px-2">&times;</button>
                             </div>
                         </div>
-                        <div className="printable-area">
-                            <div className="p-6">
+                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar"> {/* Added overflow-y-auto and flex-1 */}
+                            <div className="text-center mb-3">
+                                <div className="mx-auto h-12 w-12 mb-1">
+                                    <img 
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} 
+                                        alt="Institute Logo" 
+                                        className="w-full h-full object-contain" 
+                                    />
+                                </div>
                                 <h1 className="text-2xl font-bold text-center mb-6">{reportTitle}</h1>
-                                {filteredStudents.length > 0 ? (
-                                    <table className="w-full text-sm text-right border-collapse border border-gray-300">
-                                        <thead className="bg-gray-200 text-gray-700">
-                                            <tr>
-                                                <th className="border border-gray-300 p-2 w-[5%]">#</th>
-                                                <th className="border border-gray-300 p-2 w-[25%]">اسم الطالب</th>
-                                                <th className="border border-gray-300 p-2 w-[15%]">الهوية</th>
-                                                <th className="border border-gray-300 p-2 w-[15%]">الهاتف</th>
-                                                <th className="border border-gray-300 p-2 w-[15%]">الفرع</th>
-                                                <th className="border border-gray-300 p-2 w-[15%]">تاريخ الإلتحاق</th>
-                                                <th className="border border-gray-300 p-2 w-[10%]">الحالة</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {filteredStudents.map((student, index) => (
-                                                <tr key={student.id} className="even:bg-gray-50">
-                                                    <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
-                                                    <td className="border border-gray-300 p-2 font-medium">{(student as any).fullName}</td>
-                                                    <td className="border border-gray-300 p-2">{student.nationalId || '-'}</td>
-                                                    <td className="border border-gray-300 p-2">{student.phone || '-'}</td>
-                                                    <td className="border border-gray-300 p-2">{(student as any).branchName}</td>
-                                                    <td className="border border-gray-300 p-2">{student.enrollmentDate || '-'}</td>
-                                                    <td className="border border-gray-300 p-2 text-center">
-                                                        <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                                                            {student.status === 'Active' ? 'نشط' : 'متوقف'}
-                                                        </span>
+                            </div>
+                            {filteredStudents.length > 0 ? (
+                                <table className="w-full text-sm text-right border-collapse border border-gray-300">
+                                    <thead className="bg-gray-200 text-gray-700">
+                                        <tr>
+                                            <th className="border border-gray-300 p-2 w-[5%]">#</th>
+                                            <th className="border border-gray-300 p-2 w-[25%]">اسم الطالب</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">الهوية</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">الهاتف</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">الفرع</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">تاريخ الإلتحاق</th>
+                                            <th className="border border-gray-300 p-2 w-[10%]">الحالة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredStudents.map((student, index) => (
+                                            <tr key={student.id} className="even:bg-gray-50">
+                                                <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
+                                                <td className="border border-gray-300 p-2 font-medium">{(student as any).fullName}</td>
+                                                <td className="border border-gray-300 p-2">{student.nationalId || '-'}</td>
+                                                <td className="border border-gray-300 p-2">{student.phone || '-'}</td>
+                                                <td className="border border-gray-300 p-2">{(student as any).branchName}</td>
+                                                <td className="border border-gray-300 p-2">{student.enrollmentDate || '-'}</td>
+                                                <td className="border border-gray-300 p-2 text-center">
+                                                        <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${student.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{student.status === 'Active' ? 'نشط' : 'متوقف'}</span>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -238,7 +258,7 @@ const StudentsByBranchReport: React.FC<StudentsByBranchReportProps> = ({ student
                                     </div>
                                 )}
                             </div>
-                            <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500">
+                            <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500 no-print"> {/* Added no-print */}
                                 <span>الإجمالي: {filteredStudents.length} طالب</span>
                                 {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp.toLocaleTimeString('ar-EG')}</span>}
                             </div>

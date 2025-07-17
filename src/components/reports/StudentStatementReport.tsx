@@ -51,8 +51,8 @@ const PrintIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w
 const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>;
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
-const ProfilePicturePlaceholder = () => ( <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-gray-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>);
 
+// REMOVED: Unused ProfilePicturePlaceholder declaration
 
 const StudentStatementReport: React.FC = () => {
     const { userProfile } = useAuth();
@@ -70,6 +70,19 @@ const StudentStatementReport: React.FC = () => {
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // <-- NEW STATE FOR LOGO
+
+    // NEW: Effect to fetch the system-wide logo
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system');
+            const settingsSnap = await getDoc(settingsRef);
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => { if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) { setIsExportMenuOpen(false); } };
@@ -390,7 +403,14 @@ const StudentStatementReport: React.FC = () => {
 
                         <div className="printable-area p-6 overflow-y-auto flex-1">
                              <div className="text-center mb-3">
-                                {userProfile?.photoURL ? <img src={userProfile.photoURL} alt="Admin Profile" className="mx-auto h-12 w-12 rounded-full object-cover mb-1" /> : <ProfilePicturePlaceholder />}
+                                {/* UPDATED: Logic to display the institute logo */}
+                                <div className="mx-auto h-12 w-12 mb-1">
+                                    <img 
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"}
+                                        alt="Institute Logo" 
+                                        className="w-full h-full object-contain"
+                                    />
+                                </div>
                                 <h1 className="text-base font-bold text-delft-blue">كشف حساب طالب</h1>
                                 <h2 className="text-sm font-semibold text-theme-dark-primary mt-1">{studentInfo.fullName}</h2>
                             </div>

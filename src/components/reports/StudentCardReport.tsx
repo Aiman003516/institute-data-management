@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { db, functions } from '../../firebase';
 import { httpsCallable } from 'firebase/functions';
-import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore'; // Add orderBy here
+import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebase/firestore';
 import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
@@ -46,8 +46,6 @@ const PrintIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w
 const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>;
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
-const ProfilePicturePlaceholder = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-gray-400 mx-auto mb-1" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>;
-
 
 interface StudentCardReportProps {
     students: Student[];
@@ -64,6 +62,18 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
     const [isLoadingReport, setIsLoadingReport] = useState(false);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        const fetchLogo = async () => {
+            const settingsRef = doc(db, 'settings', 'system');
+            const settingsSnap = await getDoc(settingsRef);
+            if (settingsSnap.exists()) {
+                setInstituteLogoUrl(settingsSnap.data().instituteLogoUrl || null);
+            }
+        };
+        fetchLogo();
+    }, []);
 
     const studentOptions = useMemo(() => {
         return [
@@ -110,7 +120,6 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 console.warn(`Student ${studentId} has invalid branchId: ${studentData.branchId}`);
             }
 
-
             const transactionsQuery = query(
                 collection(db, 'transactions'),
                 where('studentId', '==', studentId),
@@ -120,18 +129,16 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
             const transactions = transactionsSnapshot.docs.map(doc => doc.data() as Transaction);
 
             let totalCredit = 0;
-            let totalDebit = 0;
             transactions.forEach(t => {
                 totalCredit += t.credit || 0;
-                totalDebit += t.debit || 0;
             });
 
-            const effectiveMonthlyInstallment = studentData.monthlyInstallment > 0 ? studentData.monthlyInstallment : 1;
+            const studentMonthlyInstallment = studentData.monthlyInstallment > 0 ? studentData.monthlyInstallment : (batch?.monthlyInstallment || 0);
+            const effectiveMonthlyInstallment = studentMonthlyInstallment > 0 ? studentMonthlyInstallment : 1;
             const effectiveCourseCost = studentData.courseCost > 0 ? studentData.courseCost : 1;
-
-            const actualPaidInstallments = totalCredit / effectiveMonthlyInstallment;
-            const paidPercentage = (totalCredit / effectiveCourseCost) * 100;
+            
             const remainingInstallments = studentData.remainingBalance / effectiveMonthlyInstallment;
+            const paidPercentage = (totalCredit / effectiveCourseCost) * 100;
             const overduePercentage = (studentData.remainingBalance / effectiveCourseCost) * 100;
 
             return {
@@ -143,7 +150,8 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 courseName: batch?.sessionName || 'N/A',
                 courseDuration: batch?.sessionDuration || 'N/A',
                 paidAmount: totalCredit,
-                paidInstallmentsCount: Math.floor(actualPaidInstallments),
+                // UPDATED: Corrected calculation for paid installments count
+                paidInstallmentsCount: Math.floor(totalCredit / effectiveMonthlyInstallment),
                 overdueInstallmentsCount: Math.ceil(remainingInstallments),
                 paidPercentage: paidPercentage.toFixed(2),
                 overduePercentage: overduePercentage.toFixed(2),
@@ -245,7 +253,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
             ['رمز الدفعة:', reportStudentData.batchSymbol || 'N/A'],
             ['مدة الكورس بالأشهر:', reportStudentData.courseDuration || '-'],
             ['تكلفة الكورس:', (reportStudentData.courseCost || 0).toLocaleString()],
-            ['الأقساط المسددة:', (reportStudentData.paidAmount || 0).toLocaleString()],
+            [' إجمالي المبلغ المسدد:', (reportStudentData.paidAmount || 0).toLocaleString()],
             ['عدد الأقساط المسددة:', reportStudentData.paidInstallmentsCount || 0],
             ['عدد الأقساط المتأخرة:', reportStudentData.overdueInstallmentsCount || 0],
             ['نسبة السداد:', (reportStudentData.paidPercentage || '0.00') + '%'],
@@ -268,7 +276,6 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 <p className="text-gray-600 mb-6 text-center">
                     اختر طالباً من القائمة أدناه لإنشاء بطاقته التفصيلية.
                 </p>
-
                 <div className="max-w-md mx-auto mb-6">
                     <SearchableSelect
                         options={studentOptions}
@@ -277,7 +284,6 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                         placeholder="ابحث عن طالب بالاسم، الهوية، أو الهاتف..."
                     />
                 </div>
-
                 <div className="text-center">
                     <button
                         onClick={handleGenerateReport}
@@ -288,7 +294,6 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                     </button>
                 </div>
             </div>
-
             {isModalOpen && reportStudentData && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4" dir="rtl">
                     <div className="bg-white rounded-xl shadow-2xl w-full max-w-md h-[95vh] flex flex-col">
@@ -304,21 +309,22 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                                         </div>
                                     )}
                                 </div>
-                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}</button>
+                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}
+                                </button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
                         </div>
-
                         <div className="printable-area p-2 overflow-y-auto flex-1">
                             <div className="text-center mb-1">
-                                {userProfile?.photoURL ? (
-                                    <img src={userProfile.photoURL} alt="Profile" className="mx-auto h-10 w-10 mb-1 rounded-full object-cover" />
-                                ) : (
-                                    <ProfilePicturePlaceholder />
-                                )}
+                                <div className="mx-auto h-12 w-12 mb-1">
+                                    <img 
+                                        src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} 
+                                        alt="Institute Logo" 
+                                        className="w-full h-full object-contain" 
+                                    />
+                                </div>
                                 <h1 className="text-base font-bold text-delft-blue">بطاقة طالب</h1>
                             </div>
-
                             <div className="grid grid-cols-2 gap-x-0 gap-y-0 text-xs mb-1">
                                 <div className="flex justify-between items-center bg-gray-50 px-1 py-[0.1rem] border">
                                     <span className="text-gray-600 text-[0.65rem]">كود الطالب:</span>
