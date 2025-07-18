@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, serverTimestamp, writeBatch, getDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, serverTimestamp, writeBatch, getDoc, getDocs, limit, orderBy } from 'firebase/firestore';
 import Papa, { type ParseResult } from 'papaparse';
 import * as XLSX from 'xlsx';
 import InfoModal from './common/InfoModal';
@@ -26,6 +26,100 @@ const initialFormData: Omit<Student, 'id' | 'createdBy' | 'createdAt' | 'fullNam
     monthlyInstallment: 0, scholarshipAmount: 0, paymentOrigin: '', academicStatus: '',
 };
 
+interface CompletedStudent {
+    id: string;
+    fullName: string;
+    nationalId?: string;
+    phone?: string;
+    batchName: string;
+    lastPaymentDate: string;
+}
+
+const CompletedStudentsModal: React.FC<{
+    isOpen: boolean;
+    onClose: () => void;
+    students: CompletedStudent[];
+    isLoading: boolean;
+}> = ({ isOpen, onClose, students, isLoading }) => {
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const filteredStudents = useMemo(() => {
+        if (!searchTerm) {
+            return students;
+        }
+        const lowercasedTerm = searchTerm.toLowerCase();
+        return students.filter(student =>
+            student.fullName.toLowerCase().includes(lowercasedTerm) ||
+            (student.nationalId && student.nationalId.includes(lowercasedTerm)) ||
+            (student.phone && student.phone.includes(lowercasedTerm))
+        );
+    }, [students, searchTerm]);
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+            <div className="p-4 rounded-lg shadow-2xl w-full max-w-3xl bg-white border" dir="rtl">
+                <div className="flex justify-between items-center border-b pb-2 mb-4">
+                    <div className="flex items-center gap-x-4">
+                        <h2 className="text-xl font-bold text-slate-800">قائمة الطلاب المكتملين</h2>
+                        <div className="relative">
+                            <span className="absolute inset-y-0 left-0 flex items-center pl-3">
+                                <SearchIcon />
+                            </span>
+                            <input
+                                type="text"
+                                placeholder="بحث..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-full pl-10 pr-4 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-delft-blue"
+                            />
+                        </div>
+                    </div>
+                    <button onClick={onClose} className="text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
+                </div>
+                
+                {isLoading ? (
+                    <div className="text-center py-10">جاري تحميل البيانات...</div>
+                ) : (
+                    <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+                        {filteredStudents.length > 0 ? (
+                            <table className="min-w-full bg-white text-sm">
+                                <thead className="bg-gray-100 sticky top-0">
+                                    <tr>
+                                        <th className="px-2 py-2 text-right">اسم الطالب</th>
+                                        <th className="px-2 py-2 text-right">الهوية</th>
+                                        <th className="px-2 py-2 text-right">الهاتف</th>
+                                        <th className="px-2 py-2 text-right">الدفعة</th>
+                                        <th className="px-2 py-2 text-right">تاريخ آخر تحصيل</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredStudents.map((student) => (
+                                        <tr key={student.id} className="border-b hover:bg-gray-50">
+                                            <td className="px-2 py-2">{student.fullName}</td>
+                                            <td className="px-2 py-2">{student.nationalId || '-'}</td>
+                                            <td className="px-2 py-2">{student.phone || '-'}</td>
+                                            <td className="px-2 py-2">{student.batchName}</td>
+                                            <td className="px-2 py-2">{student.lastPaymentDate}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        ) : (
+                            <div className="text-center py-10 text-gray-500">لا يوجد طلاب يطابقون البحث.</div>
+                        )}
+                    </div>
+                )}
+                <div className="flex justify-end pt-3 mt-3 border-t">
+                    <button onClick={onClose} className="px-6 py-2 text-sm border border-gray-400 bg-white rounded-md hover:bg-gray-100">إغلاق</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
 const StudentsContent: React.FC = () => {
     const { user, userProfile, permissions } = useAuth();
     const [students, setStudents] = useState<Student[]>([]);
@@ -42,6 +136,9 @@ const StudentsContent: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
     const [infoModalMessage, setInfoModalMessage] = useState('');
+    const [isCompletedModalOpen, setIsCompletedModalOpen] = useState(false);
+    const [completedStudentsList, setCompletedStudentsList] = useState<CompletedStudent[]>([]);
+    const [isLoadingCompleted, setIsLoadingCompleted] = useState(false);
 
     const canAdd = permissions?.students?.add || false;
     const canEdit = permissions?.students?.edit || false;
@@ -87,6 +184,52 @@ const StudentsContent: React.FC = () => {
         s.nationalId.includes(searchTerm) ||
         s.phone.includes(searchTerm)
     );
+
+    const handleShowCompletedStudents = async () => {
+        setIsLoadingCompleted(true);
+        setIsCompletedModalOpen(true);
+        setFormError(null);
+        try {
+            const completedStudentsData = students.filter(s => {
+                if (s.remainingBalance == null) return false;
+                const balance = Number(s.remainingBalance);
+                return !isNaN(balance) && balance <= 0;
+            });
+
+            const batchMap = new Map(batches.map(b => [b.id, b.sessionName]));
+
+            const studentPromises = completedStudentsData.map(async (student) => {
+                const transactionsQuery = query(
+                    collection(db, 'transactions'),
+                    where('studentId', '==', student.id),
+                    orderBy('transactionDate', 'desc'),
+                    limit(1)
+                );
+                const transactionSnapshot = await getDocs(transactionsQuery);
+                const lastPaymentDate = !transactionSnapshot.empty
+                    ? transactionSnapshot.docs[0].data().transactionDate
+                    : 'لا توجد دفعات';
+                
+                return {
+                    id: student.id,
+                    fullName: student.fullName,
+                    nationalId: student.nationalId,
+                    phone: student.phone,
+                    batchName: batchMap.get(student.batchId) || 'N/A',
+                    lastPaymentDate: lastPaymentDate
+                };
+            });
+
+            const detailedCompletedStudents = await Promise.all(studentPromises);
+            setCompletedStudentsList(detailedCompletedStudents);
+
+        } catch (error) {
+            console.error("Error fetching completed students:", error);
+            setFormError("فشل في جلب بيانات الطلاب المكتملين.");
+        } finally {
+            setIsLoadingCompleted(false);
+        }
+    };
 
     const checkReferencesAndDelete = async (ids: string[]) => {
         if (!canDelete) {
@@ -324,6 +467,7 @@ const StudentsContent: React.FC = () => {
                            <span className="absolute inset-y-0 left-0 flex items-center pl-3"><SearchIcon /></span>
                            <input type="text" placeholder="بحث بالاسم, الهوية, الهاتف..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-delft-blue" />
                         </div>
+                        <button onClick={handleShowCompletedStudents} className="bg-theme-accent-gray text-white py-1 px-3 rounded-md text-sm font-semibold whitespace-nowrap">الطلاب المكتملين</button>
                         {canBulkAdd && (
                             <button onClick={() => setIsBulkAddOpen(true)} className="bg-theme-accent-green text-white py-1 px-3 rounded-md text-sm font-semibold whitespace-nowrap">إضافة جماعية</button>
                         )}
@@ -437,6 +581,13 @@ const StudentsContent: React.FC = () => {
             )}
             
             {isBulkAddOpen && <BulkAddModal branches={branches} batches={batches} onClose={() => setIsBulkAddOpen(false)} onBulkAdd={handleBulkAdd} />}
+
+            <CompletedStudentsModal
+                isOpen={isCompletedModalOpen}
+                onClose={() => setIsCompletedModalOpen(false)}
+                students={completedStudentsList}
+                isLoading={isLoadingCompleted}
+            />
         </div>
     );
 };

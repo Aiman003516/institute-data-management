@@ -19,6 +19,20 @@ const db = admin.firestore();
 // Set global options for the functions
 setGlobalOptions({ region: "us-central1", maxInstances: 10 });
 
+// --- Interfaces for Reports ---
+interface DailyBankSummaryRow {
+    date: string;
+    dayOfWeek: string;
+    totalCredit: number;
+    transactionCount: number;
+    percentage: string;
+}
+
+interface BankReportTotals {
+    totalCredit: number;
+    transactionCount: number;
+}
+
 // --- [NEW] Secure Cloud Function for Initial Admin Signup ---
 export const createAdminUserWithInvite = onCall(async (request) => {
     const { email, password, nameAr, invitationCode } = request.data;
@@ -938,6 +952,120 @@ export const generateDailyReportPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
     } catch (error) {
         logger.error("Error generating daily report PDF:", error);
         throw new HttpsError("internal", "An unexpected error occurred while creating the daily report PDF.");
+    }
+});
+
+// --- HELPER for Bank Summary Report (Corrected) ---
+const generateHtmlForBankSummaryReport = (reportData: DailyBankSummaryRow[], totals: BankReportTotals, startDate: string, endDate: string) => {
+    const tableHeader = `
+        <thead class="table-header">
+            <tr>
+                <th class="cell text-right" style="width: 20%;">التاريخ</th>
+                <th class="cell text-right" style="width: 15%;">اليوم</th>
+                <th class="cell text-right" style="width: 25%;">مجموع التحويلات الواردة للبنك</th>
+                <th class="cell text-center" style="width: 20%;">عدد التحويلات الواردة للبنك</th>
+                <th class="cell text-right" style="width: 20%;">نسبة من إجمالي التحويلات</th>
+            </tr>
+        </thead>`;
+
+    const tableRows = reportData.map(entry => `
+        <tr class="even-row">
+            <td class="cell text-right">${entry.date}</td>
+            <td class="cell text-right">${entry.dayOfWeek}</td>
+            <td class="cell text-right font-semibold color-green">${(entry.totalCredit || 0).toLocaleString()}</td>
+            <td class="cell text-center">${entry.transactionCount}</td>
+            <td class="cell text-right">${entry.percentage}</td>
+        </tr>
+    `).join('');
+
+    const tableFooter = `
+        <tfoot class="table-header font-bold">
+            <tr>
+                <td class="cell text-center" colspan="2">المجموع</td>
+                <td class="cell text-right">${(totals.totalCredit || 0).toLocaleString()}</td>
+                <td class="cell text-center">${totals.transactionCount}</td>
+                <td class="cell text-right">100.00%</td>
+            </tr>
+        </tfoot>`;
+
+    return `
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+            <meta charset="UTF-8">
+            <title>Daily Bank Summary Report</title>
+            ${getBaseCss()}
+            <style>@page { size: A4 portrait; }</style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>ملخص التحويلات البنكية اليومي</h1>
+                <h2>للفترة من ${startDate} إلى ${endDate}</h2>
+            </div>
+            <table>
+                ${tableHeader}
+                <tbody>${tableRows}</tbody>
+                ${tableFooter}
+            </table>
+        </body>
+        </html>
+    `;
+};
+
+// --- Bank Transactions Report PDF Function (Corrected) ---
+export const generateBankReportPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+    
+    const { startDate, endDate } = request.data;
+    if (!startDate || !endDate) throw new HttpsError("invalid-argument", "A `startDate` and `endDate` must be provided.");
+
+    try {
+        const banksQuery = db.collection('banks')
+            .where('transactionDate', '>=', startDate)
+            .where('transactionDate', '<=', endDate)
+            .orderBy('transactionDate', 'asc');
+            
+        const querySnapshot = await banksQuery.get();
+        const transactions = querySnapshot.docs.map(doc => doc.data());
+        
+        const incomingTransfers = transactions.filter(t => (t.credit || 0) > 0);
+        
+        const grandTotalCredit = incomingTransfers.reduce((sum, t) => sum + (t.credit || 0), 0);
+
+        const dailySummary = new Map<string, { totalCredit: number; transactionCount: number }>();
+
+        incomingTransfers.forEach(t => {
+            const date = t.transactionDate;
+            const currentDay = dailySummary.get(date) || { totalCredit: 0, transactionCount: 0 };
+            currentDay.totalCredit += (t.credit || 0);
+            currentDay.transactionCount += 1;
+            dailySummary.set(date, currentDay);
+        });
+
+        const reportData: DailyBankSummaryRow[] = Array.from(dailySummary.entries()).map(([date, data]) => {
+             const dayOfWeek = new Date(date).toLocaleDateString('ar-EG', { weekday: 'long' });
+             const percentage = grandTotalCredit > 0 ? ((data.totalCredit / grandTotalCredit) * 100).toFixed(2) + '%' : '0.00%';
+             return {
+                date,
+                dayOfWeek,
+                totalCredit: data.totalCredit,
+                transactionCount: data.transactionCount,
+                percentage
+             };
+        });
+
+        const totals: BankReportTotals = {
+            totalCredit: grandTotalCredit,
+            transactionCount: incomingTransfers.length
+        };
+        
+        const html = generateHtmlForBankSummaryReport(reportData, totals, startDate, endDate);
+        const pdf = await generatePdfFromHtml(html, false); // Portrait mode
+        return { pdf };
+
+    } catch (error) {
+        logger.error("Error generating bank summary report PDF:", error);
+        throw new HttpsError("internal", "An unexpected error occurred while creating the bank summary report PDF.");
     }
 });
 
