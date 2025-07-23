@@ -252,11 +252,7 @@ const AdminPanel: React.FC<{
                 )}
                 {!selectedRolePermissions && !isPermLoading && (<p className="text-center py-8 text-gray-500">الرجاء اختيار دور لعرض صلاحياته.</p>)}
                 <div className="mt-6">
-                    {selectedRole === 'Admin' && (
-                        <div className="text-center p-3 mb-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
-                            <p>صلاحيات دور "المدير" ثابتة ولا يمكن تعديلها لضمان استقرار النظام.</p>
-                        </div>
-                    )}
+
                     {permError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mb-4">{permError}</p>}
                     {permSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md mb-4">{permSuccess}</p>}
                     <button
