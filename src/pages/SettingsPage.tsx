@@ -35,12 +35,9 @@ const UsersIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h
 const ShieldIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>;
 const SaveIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>;
 
-// UPDATED ProfileCard to always show the institute logo
 const ProfileCard: React.FC<{ user: User | null; userProfile: UserProfile | null; instituteLogoUrl: string | null }> = ({ user, userProfile, instituteLogoUrl }) => (
     <div className="bg-white p-6 rounded-xl shadow-lg border text-center sticky top-24">
-        {/* The container is no longer a circle */}
         <div className="w-32 h-32 bg-gray-200 flex items-center justify-center mb-4 mx-auto overflow-hidden rounded-xl">
-            {/* It now shows the logo from props, or the hardcoded fallback */}
             <img src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} alt="Institute Logo" className="w-full h-full object-contain" />
         </div>
         <h2 className="text-xl font-bold text-theme-dark-primary">{userProfile?.collectorName || '...'}</h2>
@@ -75,7 +72,6 @@ const ProfileUpdateCard: React.FC<{
                 <label htmlFor="email" className="block text-sm font-medium text-gray-600">البريد الإلكتروني</label>
                 <input id="email" type="email" value={user?.email || ''} className="mt-1 block w-full px-3 py-2 bg-gray-100 border border-gray-300 rounded-md shadow-sm sm:text-sm" disabled />
             </div>
-            {/* UPDATED: The image upload is now only available TO the admin */}
             {isAdmin && user && (
                 <div>
                     <label htmlFor="profileImageUpload" className="block text-sm font-medium text-gray-600 mb-1">تغيير شعار المعهد</label>
@@ -126,7 +122,6 @@ const ChangePasswordCard: React.FC<{
     </div>
 );
 
-// This component remains unchanged
 const AdminPanel: React.FC<{
     monthlyDebit: number; setMonthlyDebit: (val: number) => void;
     installmentPaymentDate: number; setInstallmentPaymentDate: (val: number) => void;
@@ -244,7 +239,7 @@ const AdminPanel: React.FC<{
                                                     checked={(modulePerms as any)[permKey] || false}
                                                     onChange={() => handlePermissionChange(module, permKey)}
                                                     className="w-5 h-5 accent-delft-blue"
-                                                    disabled={isPermLoading}
+                                                    disabled={isPermLoading || selectedRole === 'Admin'}
                                                 />
                                                 <span className="text-sm font-medium">{permissionLabels[permKey] || permKey}</span>
                                             </label>
@@ -257,11 +252,16 @@ const AdminPanel: React.FC<{
                 )}
                 {!selectedRolePermissions && !isPermLoading && (<p className="text-center py-8 text-gray-500">الرجاء اختيار دور لعرض صلاحياته.</p>)}
                 <div className="mt-6">
+                    {selectedRole === 'Admin' && (
+                        <div className="text-center p-3 mb-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
+                            <p>صلاحيات دور "المدير" ثابتة ولا يمكن تعديلها لضمان استقرار النظام.</p>
+                        </div>
+                    )}
                     {permError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 rounded-md mb-4">{permError}</p>}
                     {permSuccess && <p className="text-green-600 text-xs text-center bg-green-100 p-2 rounded-md mb-4">{permSuccess}</p>}
                     <button
                         onClick={handleSavePermissions}
-                        disabled={isPermLoading || !selectedRole}
+                        disabled={isPermLoading || !selectedRole || selectedRole === 'Admin'}
                         className="w-full flex items-center justify-center gap-2 px-4 py-3 font-bold text-white bg-theme-accent-green rounded-lg hover:bg-green-700 disabled:bg-gray-400">
                         <SaveIcon />
                         {isPermLoading ? 'جاري الحفظ...' : `حفظ التغييرات لدور '${roleTranslations[selectedRole] || selectedRole}'`}
@@ -423,7 +423,6 @@ const SettingsPage: React.FC = () => {
         }
     };
 
-    // UPDATED: This function now saves the logo URL to the central system settings
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         setProfileMessage(null); 
         if (userProfile?.role !== 'Admin') { 
@@ -573,7 +572,6 @@ const SettingsPage: React.FC = () => {
         <div className="max-w-7xl mx-auto mt-4 p-4" dir="rtl">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1">
-                    {/* Pass the new instituteLogoUrl state to the ProfileCard */}
                     <ProfileCard user={user} userProfile={userProfile} instituteLogoUrl={instituteLogoUrl} />
                 </div>
                 <div className="lg:col-span-2 space-y-8">

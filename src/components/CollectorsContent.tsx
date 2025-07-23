@@ -111,6 +111,14 @@ const CollectorsContent: React.FC = () => {
             return;
         }
 
+        // ADDED: Prevent admin from deleting themselves
+        if (user && ids.includes(user.uid)) {
+            setInfoModalMessage("لا يمكن للمدير حذف حسابه الخاص من هذه الشاشة.");
+            setIsInfoModalOpen(true);
+            setIsLoading(false);
+            return;
+        }
+
         if (ids.length === 0) return;
         setIsLoading(true);
         const referenceChecks = [
@@ -270,7 +278,12 @@ const CollectorsContent: React.FC = () => {
                                             <td className="px-2">{collector.branchName}</td>
                                             {canDelete && (
                                                 <td className="px-2 text-center">
-                                                    <button onClick={(e) => { e.stopPropagation(); handleDelete([collector.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف">
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); handleDelete([collector.id]); }}
+                                                        className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+                                                        title={collector.id === user?.uid ? "لا يمكن حذف حسابك" : "حذف"}
+                                                        disabled={collector.id === user?.uid}
+                                                    >
                                                         <DeleteIcon />
                                                     </button>
                                                 </td>
