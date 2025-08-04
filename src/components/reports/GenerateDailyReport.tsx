@@ -35,10 +35,6 @@ const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
 
-// ProfilePicturePlaceholder is no longer needed as we're using the institute logo
-// const ProfilePicturePlaceholder = () => ( <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-gray-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" /></svg>);
-
-
 const GenerateDailyReport: React.FC = () => {
     useAuth();
     const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -50,7 +46,7 @@ const GenerateDailyReport: React.FC = () => {
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
-    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // New state for logo
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchLogo = async () => {
@@ -106,15 +102,14 @@ const GenerateDailyReport: React.FC = () => {
             const city = branchMap.get(collector.branchId) || 'N/A';
             const studentIds = new Set(collectorStudents.map(s => s.id));
 
-            // --- Implementing your specific formulas ---
             const overdueTotal = collectorStudents.reduce((sum, s) => sum + (s.remainingBalance || 0), 0);
             const totalCollected = transactions
                 .filter(t => studentIds.has(t.studentId))
                 .reduce((sum, t) => sum + t.credit, 0);
             
             const totalPortfolio = totalCollected + overdueTotal;
-            const monthlyInstallmentTotal = totalPortfolio - overdueTotal; // As per your logic: (totalCollected + overdueTotal) - overdueTotal
-            const remainingDue = totalPortfolio - totalCollected; // As per your logic: (totalCollected + overdueTotal) - totalCollected
+            const monthlyInstallmentTotal = totalPortfolio - overdueTotal;
+            const remainingDue = totalPortfolio - totalCollected;
             
             const installmentsPaidCount = systemMonthlyInstallment > 0 ? (studentCount / systemMonthlyInstallment) : 0;
             
@@ -179,6 +174,7 @@ const GenerateDailyReport: React.FC = () => {
 
     const handleExportToPdf = async () => {
         setIsExportingPdf(true);
+        setIsExportMenuOpen(false);
         const blob = await getPdfBlob();
         if (blob) {
             const link = document.createElement('a');
@@ -187,8 +183,8 @@ const GenerateDailyReport: React.FC = () => {
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
-        setIsExportMenuOpen(false);
         setIsExportingPdf(false);
     };
     
@@ -207,7 +203,7 @@ const GenerateDailyReport: React.FC = () => {
                        iframe.contentWindow.focus();
                        iframe.contentWindow.print();
                     }
-                }, 1);
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -229,7 +225,7 @@ const GenerateDailyReport: React.FC = () => {
                 'المتأخر': row.remainingDue,
                 'م المتأخرات': row.overduePercentage,
                 'م الشهري': row.monthlyCollectedPercentage,
-                'عدد الأقساط': row.installmentsPaidCount.toFixed(2), // Keep decimals as per formula
+                'عدد الأقساط': row.installmentsPaidCount.toFixed(2),
                 'ن القسط': row.installmentProgressPercentage,
                 'ن السداد': row.paymentProgressPercentage,
             })),
@@ -245,7 +241,7 @@ const GenerateDailyReport: React.FC = () => {
                 'المتأخر': reportTotals.remainingDue,
                 'م المتأخرات': reportTotals.overduePercentage,
                 'م الشهري': reportTotals.monthlyCollectedPercentage,
-                'عدد الأقساط': reportTotals.installmentsPaidCount.toFixed(2), // Keep decimals as per formula
+                'عدد الأقساط': reportTotals.installmentsPaidCount.toFixed(2),
                 'ن القسط': '',
                 'ن السداد': reportTotals.paymentProgressPercentage,
             }
@@ -290,8 +286,8 @@ const GenerateDailyReport: React.FC = () => {
                                     <button onClick={() => setIsExportMenuOpen(!isExportMenuOpen)} className="flex items-center gap-1 bg-theme-accent-green text-white font-semibold py-1 px-2 rounded-lg hover:bg-green-700 text-xs"><ExportIcon />تصدير</button>
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
-                                            <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
-                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}
+                                            <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />Excel</button>
+                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />PDF</>}
                                             </button>
                                         </div>
                                     )}
@@ -301,66 +297,81 @@ const GenerateDailyReport: React.FC = () => {
                                 <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
                         </div>
-                        <div className="printable-area p-4 overflow-y-auto flex-1 custom-scrollbar">
-                            <div className="text-center mb-3">
-                                <div className="mx-auto h-12 w-12 mb-1">
+                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar">
+                            <div className="text-center mb-6">
+                                <div className="mx-auto h-16 w-16 mb-2">
                                     <img 
                                         src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} 
                                         alt="Institute Logo" 
                                         className="w-full h-full object-contain" 
                                     />
                                 </div>
-                                <h1 className="text-base font-bold text-delft-blue">التقرير اليومي للمحصلين</h1>
-                                <h2 className="text-sm font-semibold text-theme-dark-primary mt-1">حتى تاريخ: {selectedDate}</h2>
+                                <h1 className="text-xl font-bold text-delft-blue">التقرير اليومي للمحصلين</h1>
+                                <h2 className="text-md font-semibold text-theme-dark-primary mt-1">حتى تاريخ: {selectedDate}</h2>
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-center border-collapse">
+                                <table className="w-full text-sm text-center border-collapse">
                                     <thead className="bg-blue-200">
                                         <tr>
                                             {['م', 'اسم المحصل', 'عدد الطلاب', 'المدينة', 'القسط الشهري', 'المتأخرات', 'اجمالي المحفظة', 'اجمالي محصل', 'المتأخر', 'م المتأخرات', 'م الشهري', 'عدد الأقساط', 'ن القسط', 'ن السداد'].map(header => (
-                                                <th key={header} className="border border-blue-300 p-1 whitespace-nowrap">{header}</th>
+                                                <th key={header} className="border border-blue-300 p-2 whitespace-nowrap">{header}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {reportData.map((row, index) => (
                                             <tr key={index} className="even:bg-blue-50">
-                                                <td className="border border-blue-300 p-1">{index + 1}</td>
-                                                <td className="border border-blue-300 p-1 whitespace-nowrap text-right">{row.collectorName}</td>
-                                                <td className="border border-blue-300 p-1">{row.studentCount}</td>
-                                                <td className="border border-blue-300 p-1">{row.city}</td>
-                                                <td className="border border-blue-300 p-1">{row.monthlyInstallmentTotal.toLocaleString()}</td>
-                                                <td className="border border-blue-300 p-1">{row.overdueTotal.toLocaleString()}</td>
-                                                <td className="border border-blue-300 p-1">{row.totalPortfolio.toLocaleString()}</td>
-                                                <td className="border border-blue-300 p-1">{row.totalCollected.toLocaleString()}</td>
-                                                <td className="border border-blue-300 p-1">{row.remainingDue.toLocaleString()}</td>
-                                                <td className="border border-blue-300 p-1">{row.overduePercentage}</td>
-                                                <td className="border border-blue-300 p-1">{row.monthlyCollectedPercentage}</td>
-                                                <td className="border border-blue-300 p-1">{row.installmentsPaidCount.toFixed(2)}</td>
-                                                <td className="border border-blue-300 p-1">{row.installmentProgressPercentage}</td>
-                                                <td className="border border-blue-300 p-1">{row.paymentProgressPercentage}</td>
+                                                <td className="border border-blue-300 p-2">{index + 1}</td>
+                                                <td className="border border-blue-300 p-2 whitespace-nowrap text-right">{row.collectorName}</td>
+                                                <td className="border border-blue-300 p-2">{row.studentCount}</td>
+                                                <td className="border border-blue-300 p-2">{row.city}</td>
+                                                <td className="border border-blue-300 p-2">{row.monthlyInstallmentTotal.toLocaleString()}</td>
+                                                <td className="border border-blue-300 p-2">{row.overdueTotal.toLocaleString()}</td>
+                                                <td className="border border-blue-300 p-2">{row.totalPortfolio.toLocaleString()}</td>
+                                                <td className="border border-blue-300 p-2">{row.totalCollected.toLocaleString()}</td>
+                                                <td className="border border-blue-300 p-2">{row.remainingDue.toLocaleString()}</td>
+                                                <td className="border border-blue-300 p-2">{row.overduePercentage}</td>
+                                                <td className="border border-blue-300 p-2">{row.monthlyCollectedPercentage}</td>
+                                                <td className="border border-blue-300 p-2">{row.installmentsPaidCount.toFixed(2)}</td>
+                                                <td className="border border-blue-300 p-2">{row.installmentProgressPercentage}</td>
+                                                <td className="border border-blue-300 p-2">{row.paymentProgressPercentage}</td>
                                             </tr>
                                         ))}
                                     </tbody>
                                     <tfoot className="font-bold bg-blue-200">
                                         <tr>
-                                            <td colSpan={2} className="border border-blue-300 p-1">الإجمالي</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.studentCount}</td>
-                                            <td className="border border-blue-300 p-1"></td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.monthlyInstallmentTotal.toLocaleString()}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.overdueTotal.toLocaleString()}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.totalPortfolio.toLocaleString()}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.totalCollected.toLocaleString()}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.remainingDue.toLocaleString()}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.overduePercentage}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.monthlyCollectedPercentage}</td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.installmentsPaidCount.toFixed(2)}</td>
-                                            <td className="border border-blue-300 p-1"></td>
-                                            <td className="border border-blue-300 p-1">{reportTotals.paymentProgressPercentage}</td>
+                                            <td colSpan={2} className="border border-blue-300 p-2">الإجمالي</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.studentCount}</td>
+                                            <td className="border border-blue-300 p-2"></td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.monthlyInstallmentTotal.toLocaleString()}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.overdueTotal.toLocaleString()}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.totalPortfolio.toLocaleString()}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.totalCollected.toLocaleString()}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.remainingDue.toLocaleString()}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.overduePercentage}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.monthlyCollectedPercentage}</td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.installmentsPaidCount.toFixed(2)}</td>
+                                            <td className="border border-blue-300 p-2"></td>
+                                            <td className="border border-blue-300 p-2">{reportTotals.paymentProgressPercentage}</td>
                                         </tr>
                                     </tfoot>
                                 </table>
                             </div>
+                            
+                            {/* Signature Area */}
+                            <div className="mt-16 signature-area">
+                                <div className="flex justify-around items-end text-sm">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المسؤول</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold"> توقيع الطالب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                </div>
+                            </div>
+
                         </div>
                     </div>
                 </div>

@@ -34,7 +34,7 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
-    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // New state for logo
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchLogo = async () => {
@@ -68,7 +68,11 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
         if (students.length === 0) return null;
         try {
             const generatePdf = httpsCallable(functions, 'generateStudentListPdf');
-            const result = await generatePdf({ title: 'تقرير جميع الطلاب', students });
+            // The server will fetch the students. We just provide the title and filter context.
+            const result = await generatePdf({ 
+                title: 'تقرير جميع الطلاب',
+                filters: { type: 'all' } // Added a filter context for the server
+            });
             const pdfData = (result.data as any).pdf;
             const byteCharacters = atob(pdfData);
             const byteNumbers = new Array(byteCharacters.length);
@@ -86,6 +90,7 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
 
     const handleExportToPdf = async () => {
         setIsExportingPdf(true);
+        setIsExportMenuOpen(false);
         const blob = await getPdfBlob();
         if (blob) {
             const link = document.createElement('a');
@@ -94,8 +99,8 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
-        setIsExportMenuOpen(false);
         setIsExportingPdf(false);
     };
 
@@ -112,7 +117,7 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
                 setTimeout(() => {
                     iframe.contentWindow?.focus();
                     iframe.contentWindow?.print();
-                }, 1);
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -120,12 +125,12 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
 
     const handleExportToExcel = () => {
         const dataForExcel = students.map((student, index) => ({
-            '#': `\t${index + 1}`,
+            '#': index + 1,
             'اسم الطالب': student.fullName,
-            'الهوية': `\t${student.nationalId || '-'}`,
-            'الهاتف': `\t${student.phone || '-'}`,
+            'الهوية': student.nationalId || '-',
+            'الهاتف': student.phone || '-',
             'الفرع': student.branchName || '-',
-            'تاريخ الإلتحاق': `\t${student.enrollmentDate || '-'}`,
+            'تاريخ الإلتحاق': student.enrollmentDate || '-',
             'الحالة': student.status === 'Active' ? 'نشط' : 'متوقف'
         }));
         const ws = XLSX.utils.json_to_sheet(dataForExcel);
@@ -147,7 +152,7 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
 
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-start z-50 p-4" dir="rtl">
-                    <div className="report-modal-content bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col"> {/* Added max-h-[95vh] and flex-col */}
+                    <div className="report-modal-content bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col">
                         <div className="p-4 flex justify-between items-center border-b no-print">
                             <h2 className="text-xl font-bold text-theme-dark-primary">معاينة تقرير الطلاب</h2>
                             <div className="flex items-center gap-2">
@@ -155,26 +160,26 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
                                     <button onClick={() => setIsExportMenuOpen(!isExportMenuOpen)} className="flex items-center gap-2 bg-theme-accent-green text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-700 transition-colors text-sm"><ExportIcon />تصدير</button>
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-md shadow-lg border z-10">
-                                            <button onClick={handleExportToExcel} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
-                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}</button>
+                                            <button onClick={handleExportToExcel} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"><ExcelIcon />Excel</button>
+                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-3 w-full text-right px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري التصدير...' : <><PdfIcon />PDF</>}</button>
                                         </div>
                                     )}
                                 </div>
-                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-2 bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-700 transition-colors text-sm disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}</button>
+                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-2 bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-700 transition-colors text-sm disabled:opacity-50">{isPrinting ? 'جاري الطباعة...' : <><PrintIcon />طباعة</>}</button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-2xl px-2">&times;</button>
                             </div>
                         </div>
 
-                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar"> {/* Added overflow-y-auto and flex-1 */}
-                            <div className="text-center mb-3">
-                                <div className="mx-auto h-12 w-12 mb-1">
+                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar">
+                            <div className="text-center mb-6">
+                                <div className="mx-auto h-16 w-16 mb-2">
                                     <img 
                                         src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"} 
                                         alt="Institute Logo" 
                                         className="w-full h-full object-contain" 
                                     />
                                 </div>
-                                <h1 className="text-2xl font-bold text-center mb-6">تقرير جميع الطلاب</h1>
+                                <h1 className="text-2xl font-bold text-center">تقرير جميع الطلاب</h1>
                             </div>
                             <table className="w-full text-sm text-right border-collapse border border-gray-300">
                                 <thead className="bg-gray-200 text-gray-700">
@@ -204,8 +209,23 @@ const AllStudentsReport: React.FC<AllStudentsReportProps> = ({ students }) => {
                                     ))}
                                 </tbody>
                             </table>
+
+                            {/* Signature Area */}
+                            {/* <div className="mt-16 signature-area">
+                                <div className="flex justify-around items-end text-sm">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المسؤول</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold">ختم المعهد</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                </div>
+                            </div> */}
                         </div>
-                        <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500 no-print"> {/* Added no-print */}
+
+                        <div className="p-4 flex justify-between items-center border-t text-xs text-gray-500 no-print">
                             <span>الإجمالي: {students.length} طالب</span>
                             {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp.toLocaleTimeString('ar-EG')}</span>}
                         </div>

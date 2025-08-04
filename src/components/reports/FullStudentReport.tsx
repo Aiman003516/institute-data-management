@@ -6,7 +6,6 @@ import { collection, query, getDocs, doc, getDoc, where, orderBy } from 'firebas
 import SearchableSelect from '../common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
-// FIXED: Corrected the relative path to the assets folder
 
 // --- Interfaces ---
 interface Student { id: string; fullName: string; status: 'Active' | 'Inactive'; branchId: string; nationalId?: string; phone?: string; enrollmentDate: string; remainingBalance: number; createdBy: string; courseCost: number; monthlyInstallment: number; scholarshipAmount?: number; batchId: string; }
@@ -21,8 +20,6 @@ const PrintIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w
 const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>;
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
-
-// REMOVED: Unused ProfilePicturePlaceholder declaration
 
 const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStudents }) => {
     useAuth();
@@ -100,10 +97,12 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                     installmentEntries.push({ type: 'debit', date: installmentDate.toISOString().split('T')[0], description: `قسط شهر ${installmentDate.toLocaleString('ar-EG', { month: 'long', year: 'numeric' })}`, debit: monthlyInstallment, credit: 0, originalId: `inst-${i}` });
                 }
                 
-                const finalInstallmentDate = new Date(enrollmentDate);
-                finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
-                finalInstallmentDate.setDate(installmentPaymentDateSetting);
-                installmentEntries.push({ type: 'debit', date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0, originalId: 'inst-final' });
+                if (finalInstallment > 0) {
+                    const finalInstallmentDate = new Date(enrollmentDate);
+                    finalInstallmentDate.setMonth(enrollmentDate.getMonth() + sessionDurationMonths);
+                    finalInstallmentDate.setDate(installmentPaymentDateSetting);
+                    installmentEntries.push({ type: 'debit', date: finalInstallmentDate.toISOString().split('T')[0], description: 'القسط الأخير', debit: finalInstallment, credit: 0, originalId: 'inst-final' });
+                }
             }
 
             const transactionsQuery = query(collection(db, 'transactions'), where('studentId', '==', studentId), orderBy('transactionDate', 'asc'));
@@ -192,6 +191,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
         setIsExportingPdf(false);
     };
@@ -209,7 +209,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                 setTimeout(() => {
                     iframe.contentWindow?.focus();
                     iframe.contentWindow?.print();
-                }, 1);
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -234,9 +234,9 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
             index + 1,
             entry.date,
             entry.description,
-            entry.debit > 0 ? entry.debit : '-',
-            entry.credit > 0 ? entry.credit : '-',
-            entry.runningBalance,
+            entry.debit > 0 ? entry.debit.toLocaleString() : '-',
+            entry.credit > 0 ? entry.credit.toLocaleString() : '-',
+            entry.runningBalance.toLocaleString(),
         ]);
 
         const finalBalance = reportData.length > 0 ? reportData[reportData.length - 1].runningBalance : 0;
@@ -247,7 +247,7 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
 
         const ws = XLSX.utils.aoa_to_sheet([...headerData, tableHeader, ...tableRows, ...footerData]);
         ws['!view'] = { RTL: true };
-        ws['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 25 }, { wch: 15 }, { wch: 15 }, { wch: 20 }];
+        ws['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 15 }, { wch: 20 }];
         
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Full Student Report");
@@ -287,31 +287,31 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
                                             <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
                                             <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">
-                                                {isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}
+                                                {isExportingPdf ? 'جاري التصدير...' : <><PdfIcon />تصدير PDF</>}
                                             </button>
                                         </div>
                                     )}
                                 </div>
                                 <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">
-                                    {isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}
+                                    {isPrinting ? 'جاري الطباعة...' : <><PrintIcon />طباعة</>}
                                 </button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
                         </div>
     
-                        <div className="printable-area p-4 overflow-y-auto flex-1 custom-scrollbar">
+                        <div className="printable-area p-6 overflow-y-auto flex-1 custom-scrollbar">
                             <div className="text-center mb-3">
-                                <div className="mx-auto h-12 w-12 mb-1">
+                                <div className="mx-auto h-16 w-16 mb-2">
                                     <img
                                         src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"}
                                         alt="Institute Logo"
                                         className="w-full h-full object-contain"
                                     />
                                 </div>
-                                <h1 className="text-base font-bold text-delft-blue">تقرير الطالب الكامل</h1>
-                                <h2 className="text-sm font-semibold text-theme-dark-primary mt-1"> {studentInfo.fullName}</h2>
+                                <h1 className="text-xl font-bold text-delft-blue">تقرير الطالب الكامل</h1>
+                                <h2 className="text-lg font-semibold text-theme-dark-primary mt-1"> {studentInfo.fullName}</h2>
                             </div>
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-2 gap-y-1 text-xs bg-gray-50 p-2 rounded-lg mb-4">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-2 text-sm bg-gray-50 p-3 rounded-lg mb-4">
                                 <div><strong>الهوية:</strong> {studentInfo.nationalId}</div>
                                 <div><strong>الهاتف:</strong> {studentInfo.phone}</div>
                                 <div><strong>الفرع:</strong> {studentInfo.branchName}</div>
@@ -320,35 +320,35 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                 <div><strong>تاريخ الإلتحاق:</strong> {studentInfo.enrollmentDate}</div>
                             </div>
                             {reportData.length > 0 ? (
-                                <table className="w-full text-[0.65rem] text-right border-collapse border border-gray-300">
+                                <table className="w-full text-sm text-right border-collapse border border-gray-300">
                                     <thead className="bg-gray-200 text-gray-700">
                                         <tr>
-                                            <th className="border border-gray-300 p-1 w-[5%]">#</th>
-                                            <th className="border border-gray-300 p-1 w-[15%]">التاريخ</th>
-                                            <th className="border border-gray-300 p-1 w-[35%]">البيان</th>
-                                            <th className="border border-gray-300 p-1 w-[15%]">مدين</th>
-                                            <th className="border border-gray-300 p-1 w-[15%]">دائن</th>
-                                            <th className="border border-gray-300 p-1 w-[15%]">الرصيد التراكمي</th>
+                                            <th className="border border-gray-300 p-2 w-[5%]">#</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">التاريخ</th>
+                                            <th className="border border-gray-300 p-2 w-[35%]">البيان</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">مدين</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">دائن</th>
+                                            <th className="border border-gray-300 p-2 w-[15%]">الرصيد التراكمي</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {reportData.map((entry, index) => (
                                             <tr key={`${entry.originalId}-${index}`} className="even:bg-gray-50">
-                                                <td className="border border-gray-300 p-1 text-center">{index + 1}</td>
-                                                <td className="border border-gray-300 p-1">{entry.date}</td>
-                                                <td className="border border-gray-300 p-1">{entry.description}</td>
-                                                <td className="border border-gray-300 p-1 text-orange-600">{entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
-                                                <td className="border border-gray-300 p-1 text-green-600">{entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
-                                                <td className="border border-gray-300 p-1 font-semibold">{entry.runningBalance.toLocaleString()}</td>
+                                                <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
+                                                <td className="border border-gray-300 p-2">{entry.date}</td>
+                                                <td className="border border-gray-300 p-2">{entry.description}</td>
+                                                <td className="border border-gray-300 p-2 text-orange-600">{entry.debit > 0 ? entry.debit.toLocaleString() : '-'}</td>
+                                                <td className="border border-gray-300 p-2 text-green-600">{entry.credit > 0 ? entry.credit.toLocaleString() : '-'}</td>
+                                                <td className="border border-gray-300 p-2 font-semibold">{entry.runningBalance.toLocaleString()}</td>
                                             </tr>
                                         ))}
                                     </tbody>
                                     <tfoot className="bg-gray-200 font-bold text-gray-800">
                                         <tr>
-                                            <td colSpan={3} className="border border-gray-300 p-1 text-center">الإجمالي</td>
-                                            <td className="border border-gray-300 p-1 text-orange-600">{(studentInfo.totalDebit || 0).toLocaleString()}</td>
-                                            <td className="border border-gray-300 p-1 text-green-600">{(studentInfo.totalCredit || 0).toLocaleString()}</td>
-                                            <td className="border border-gray-300 p-1">
+                                            <td colSpan={3} className="border border-gray-300 p-2 text-center">الإجمالي</td>
+                                            <td className="border border-gray-300 p-2 text-orange-600">{(studentInfo.totalDebit || 0).toLocaleString()}</td>
+                                            <td className="border border-gray-300 p-2 text-green-600">{(studentInfo.totalCredit || 0).toLocaleString()}</td>
+                                            <td className="border border-gray-300 p-2">
                                                 {reportData.length > 0 ? reportData[reportData.length - 1].runningBalance.toLocaleString() : '0'}
                                             </td>
                                         </tr>
@@ -358,10 +358,24 @@ const FullStudentReport: React.FC<{ students: Student[] }> = ({ students: allStu
                                 <div className="text-center py-6 text-gray-500">
                                     <h3 className="text-sm font-semibold">لا توجد حركات مالية أو أقساط لهذا الطالب.</h3>
                                     <p className="text-xs">الرجاء التأكد من تسجيل الأقساط أو التحصيلات لهذا الطالب.</p>
-
                                 </div>
                             )}
-                            <div className="p-2 flex justify-between items-center border-t text-[0.6rem] text-gray-500 mt-4">
+                            
+                            {/* Signature Area */}
+                            <div className="mt-16 signature-area">
+                                <div className="flex justify-around items-end text-sm">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المحاسب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع الطالب </p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="p-2 flex justify-between items-center border-t text-xs text-gray-500 mt-8">
                                 <span>الإجمالي: {reportData.length} حركة</span>
                                 {generationTimestamp && <span>تم التوليد في: {generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp?.toLocaleTimeString('ar-EG')}</span>}
                             </div>

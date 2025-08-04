@@ -121,7 +121,7 @@ const BankTransactionsReport: React.FC = () => {
         setIsLoadingReport(false);
     };
 
-    const generatePdfBlob = async (): Promise<Blob | null> => {
+    const getPdfBlob = async (): Promise<Blob | null> => {
         if (!startDate || !endDate) {
             alert("Please select a date range first.");
             return null;
@@ -184,7 +184,7 @@ const BankTransactionsReport: React.FC = () => {
     const handleExportToPdf = async () => {
         setIsExportingPdf(true);
         setIsExportMenuOpen(false);
-        const blob = await generatePdfBlob();
+        const blob = await getPdfBlob();
         if (blob) {
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
@@ -199,7 +199,7 @@ const BankTransactionsReport: React.FC = () => {
     
     const handlePrint = async () => {
         setIsPrinting(true);
-        const blob = await generatePdfBlob();
+        const blob = await getPdfBlob();
         if (blob) {
             const pdfUrl = URL.createObjectURL(blob);
             const iframe = document.createElement('iframe');
@@ -212,8 +212,7 @@ const BankTransactionsReport: React.FC = () => {
                     iframe.contentWindow.focus();
                     iframe.contentWindow.print();
                     }
-                    // NOTE: The cleanup lines have been removed to ensure printing works.
-                }, 100); // Increased timeout slightly for more reliability
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -255,15 +254,15 @@ const BankTransactionsReport: React.FC = () => {
                                     <button onClick={() => setIsExportMenuOpen(!isExportMenuOpen)} className="flex items-center gap-1 bg-theme-accent-green text-white font-semibold py-1 px-2 rounded-lg hover:bg-green-700 text-xs"><ExportIcon />تصدير</button>
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
-                                            <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
+                                            <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />Excel</button>
                                             <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">
-                                                {isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}
+                                                {isExportingPdf ? 'جاري التصدير...' : <><PdfIcon />PDF</>}
                                             </button>
                                         </div>
                                     )}
                                 </div>
                                 <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">
-                                    {isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}
+                                    {isPrinting ? 'جاري الطباعة...' : <><PrintIcon />طباعة</>}
                                 </button>
                                 <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
@@ -316,6 +315,20 @@ const BankTransactionsReport: React.FC = () => {
                                     </tr>
                                 </tfoot>
                             </table>
+
+                            {/* Signature Area */}
+                            {/* <div className="mt-16 signature-area">
+                                <div className="flex justify-around items-end text-sm">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المحاسب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold">ختم المعهد</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                </div>
+                            </div> */}
                         </div>
                     </div>
                 </div>

@@ -98,67 +98,51 @@
 
 
 
-/* ==========================================================================
-   Final Print Styles for Professional PDF Export
-   ========================================================================== */
 @media print {
-  /* Define standard page layout for printing */
-  @page {
-    size: A4;
-    margin: 1.5cm;
-  }
-
-  /* Hide UI elements that shouldn't be printed */
-  .no-print {
-      display: none !important;
-  }
-
-  /* Override screen layout constraints */
-  .report-modal-content {
-    max-height: none !important;
+  /* Hide the main app scrollbar and any non-essential elements */
+  body {
     overflow: visible !important;
+  }
+
+  /* Hide everything except the report modal */
+  body > *:not(.fixed) {
+    display: none !important;
+  }
+
+  /* Reset the modal container itself */
+  .fixed.inset-0 {
+    position: static !important;
+    background-color: transparent !important;
+  }
+
+  /* Reset the modal styles to be print-friendly */
+  .report-modal-content {
+    position: static !important;
+    width: 100% !important;
     height: auto !important;
+    max-height: none !important;
     box-shadow: none !important;
     border: none !important;
-  }
-  .custom-scrollbar {
     overflow: visible !important;
+    display: block !important; /* Override flex behavior */
   }
 
-  /* Hide everything on the page by default */
-  body * {
-    visibility: hidden;
-  }
-
-  /* Then, make ONLY the printable area and its content visible */
-  .printable-area, .printable-area * {
-    visibility: visible;
-  }
-
-  /* CRITICAL FIX: Position the printable area at the top of the page */
+  /* Ensure the printable area itself is fully visible and can break across pages */
   .printable-area {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    width: 100%;
-    margin: 0;
-    padding: 0;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
   }
 
-  /* Force colors and backgrounds to print (browsers often disable this) */
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+  /* Force the signature area to a new page if necessary to prevent it from being cut off */
+  .signature-area {
+    page-break-before: auto;
+    page-break-inside: avoid;
+    margin-top: 4rem !important; /* Ensure space from table */
   }
 
-  /* Prevent page breaks inside key elements */
-  .grid, .printable-area table tr {
-    page-break-inside: avoid !important;
-  }
-
-  /* Ensure the table header repeats on every new page */
-  .printable-area table thead {
-    display: table-header-group !important;
+  /* Hide any elements that are explicitly marked as "no-print" */
+  .no-print {
+    display: none !important;
   }
 }

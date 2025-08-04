@@ -150,7 +150,6 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 courseName: batch?.sessionName || 'N/A',
                 courseDuration: batch?.sessionDuration || 'N/A',
                 paidAmount: totalCredit,
-                // UPDATED: Corrected calculation for paid installments count
                 paidInstallmentsCount: Math.floor(totalCredit / effectiveMonthlyInstallment),
                 overdueInstallmentsCount: Math.ceil(remainingInstallments),
                 paidPercentage: paidPercentage.toFixed(2),
@@ -181,6 +180,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
 
     const handleCloseModal = () => setIsModalOpen(false);
 
+    // This function now calls the server to generate the PDF
     const getPdfBlob = async (): Promise<Blob | null> => {
         if (!selectedStudentId) {
             alert("Please select a student first.");
@@ -188,6 +188,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
         }
         try {
             const generatePdf = httpsCallable(functions, 'generateStudentCardPdf');
+            // We only send the studentId, the server does the rest
             const result = await generatePdf({ studentId: selectedStudentId });
             const pdfData = (result.data as any).pdf;
             const byteCharacters = atob(pdfData);
@@ -198,7 +199,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
             const byteArray = new Uint8Array(byteNumbers);
             return new Blob([byteArray], { type: 'application/pdf' });
         } catch (error) {
-            console.error("Error calling Cloud Function:", error);
+            console.error("Error calling generateStudentCardPdf Cloud Function:", error);
             alert("Failed to generate PDF. Check the console for more details.");
             return null;
         }
@@ -206,6 +207,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
     
     const handleExportToPdf = async () => {
         setIsExportingPdf(true);
+        setIsExportMenuOpen(false); // Close menu immediately
         const blob = await getPdfBlob();
         if (blob) {
             const link = document.createElement('a');
@@ -214,8 +216,8 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
-        setIsExportMenuOpen(false);
         setIsExportingPdf(false);
     };
 
@@ -232,7 +234,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                 setTimeout(() => {
                     iframe.contentWindow?.focus();
                     iframe.contentWindow?.print();
-                }, 1);
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -296,7 +298,7 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
             </div>
             {isModalOpen && reportStudentData && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4" dir="rtl">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-md h-[95vh] flex flex-col">
+                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-md h-auto flex flex-col">
                         <div className="p-2 flex justify-between items-center border-b no-print">
                             <h2 className="text-lg font-bold text-theme-dark-primary">معاينة البطاقة</h2>
                             <div className="flex items-center gap-1">
@@ -305,16 +307,16 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                                     {isExportMenuOpen && (
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
                                             <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
-                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}</button>
+                                            <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">{isExportingPdf ? 'جاري التصدير...' : <><PdfIcon />تصدير PDF</>}</button>
                                         </div>
                                     )}
                                 </div>
-                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">{isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}
+                                <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">{isPrinting ? 'جاري الطباعة...' : <><PrintIcon />طباعة</>}
                                 </button>
                                 <button onClick={handleCloseModal} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
                         </div>
-                        <div className="printable-area p-2 overflow-y-auto flex-1">
+                        <div className="printable-area p-4 overflow-y-auto flex-1">
                             <div className="text-center mb-1">
                                 <div className="mx-auto h-12 w-12 mb-1">
                                     <img 
@@ -383,7 +385,22 @@ const StudentCardReport: React.FC<StudentCardReportProps> = ({ students: allStud
                                     <span className="font-semibold text-red-600 text-[0.65rem]">{(reportStudentData.overduePercentage || '0.00') + '%'}</span>
                                 </div>
                             </div>
-                            <div className="flex justify-between items-center mt-1 text-[0.55rem] text-gray-500 border-t pt-1">
+                            
+                            {/* Signature Area */}
+                            <div className="mt-12 pt-2 text-xs signature-area">
+                                <div className="flex justify-around items-end">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المحاسب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-40"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع الطالب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-40"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-between items-center mt-4 text-[0.55rem] text-gray-500 border-t pt-1">
                                 <span>طبع بواسطة: {userProfile?.collectorName || 'غير معروف'}</span>
                                 {generationTimestamp && <span>{generationTimestamp.toLocaleDateString('ar-EG')} - {generationTimestamp.toLocaleTimeString('ar-EG')}</span>}
                             </div>

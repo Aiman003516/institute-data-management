@@ -1,6 +1,6 @@
 // src/components/TransactionsContent.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { db } from '../firebase';
+import { db, functions } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import {
     collection,
@@ -13,14 +13,21 @@ import {
     runTransaction,
     increment
 } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import InfoModal from './common/InfoModal';
 import SearchableSelect from './common/SearchableSelect';
-import { PaymentReceiptModal } from './PaymentReceipt';
 
 // --- Icons ---
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 const ReceiptIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
+const SpinnerIcon = () => (
+    <svg className="animate-spin h-4 w-4 text-gray-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+    </svg>
+);
+
 
 // --- Interfaces ---
 interface Transaction { id: string; sequence: string; studentId: string; transactionDate: string; collectionMethod: string; collectorId: string; branchId: string; debit: number; credit: number; description?: string; createdBy?: string; createdAt?: any; newRemainingBalance?: number; }
@@ -53,8 +60,7 @@ const TransactionsContent: React.FC = () => {
     const [selectedStudentPaid, setSelectedStudentPaid] = useState<number | null>(null);
     const [systemMonthlyInstallment, setSystemMonthlyInstallment] = useState<number>(0);
     const [selectedStudentMonthlyInstallment, setSelectedStudentMonthlyInstallment] = useState<number | null>(null);
-    const [receiptToPrint, setReceiptToPrint] = useState<any | null>(null);
-    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
+    const [isPrintingReceiptId, setIsPrintingReceiptId] = useState<string | null>(null);
 
     const canAdd = permissions?.transactions?.add || false;
     const canEdit = permissions?.transactions?.edit || false;
@@ -85,7 +91,6 @@ const TransactionsContent: React.FC = () => {
                 if (settingsDoc.exists()) {
                     const settingsData = settingsDoc.data();
                     setSystemMonthlyInstallment(settingsData.monthlyDebit || 0);
-                    setInstituteLogoUrl(settingsData.instituteLogoUrl || null);
                 }
             } catch (error) {
                 console.error("Error fetching system settings:", error);
@@ -160,20 +165,19 @@ const TransactionsContent: React.FC = () => {
                     finalBalance = currentStudentBalance + balanceAdjustment;
                     
                     const dataWithNoSequence = { ...dataToSave };
-                    delete (dataWithNoSequence as any).sequence; // Do not update sequence on edit
+                    delete (dataWithNoSequence as any).sequence;
 
                     transaction.update(studentRef, { remainingBalance: increment(balanceAdjustment) });
                     transaction.update(transactionRef, { ...dataWithNoSequence, lastModifiedAt: serverTimestamp(), newRemainingBalance: finalBalance });
                 } else {
                     const newTransactionRef = doc(collection(db, 'transactions'));
-                    // Generate sequence based on the new document's ID
                     const newSequence = `TR-${newTransactionRef.id.slice(0, 6).toUpperCase()}`;
                     
                     finalBalance = currentStudentBalance - dataToSave.credit;
                     transaction.update(studentRef, { remainingBalance: increment(-dataToSave.credit) });
                     transaction.set(newTransactionRef, { 
                         ...dataToSave,
-                        sequence: newSequence, // Save the permanent sequence
+                        sequence: newSequence,
                         createdBy: user.uid, 
                         createdAt: serverTimestamp(),
                         newRemainingBalance: finalBalance
@@ -228,8 +232,6 @@ const TransactionsContent: React.FC = () => {
         if (!canAdd) return;
         const today = new Date().toISOString().split('T')[0];
         setEditingTransaction(null);
-        
-        // UPDATED: Sequence is generated on save, so we show a placeholder.
         setFormData({ ...initialFormData, sequence: 'سيتم إنشاؤه بعد الحفظ', transactionDate: today });
         setSelectedStudentBalance(null);
         setSelectedStudentPaid(null);
@@ -270,18 +272,48 @@ const TransactionsContent: React.FC = () => {
                 setSelectedStudentBalance(selectedStudent.remainingBalance);
                 setSelectedStudentPaid(selectedStudent.courseCost - selectedStudent.remainingBalance);
                 setSelectedStudentMonthlyInstallment(systemMonthlyInstallment);
-
-                setFormData(prev => ({
-                    ...prev,
-                    studentId: value,
-                    branchId: selectedStudent.branchId || '',
-                    collectorId: selectedStudent.createdBy || '',
-                }));
+                setFormData(prev => ({ ...prev, studentId: value, branchId: selectedStudent.branchId || '', collectorId: selectedStudent.createdBy || '' }));
             } else {
                 setSelectedStudentBalance(null);
                 setSelectedStudentPaid(null);
                 setSelectedStudentMonthlyInstallment(null);
             }
+        }
+    };
+
+    const handlePrintReceipt = async (transactionId: string) => {
+        if (!transactionId) return;
+        setIsPrintingReceiptId(transactionId);
+        try {
+            const generatePdf = httpsCallable(functions, 'generateReceiptPdf');
+            const result = await generatePdf({ transactionId });
+            const pdfData = (result.data as any).pdf;
+
+            const byteCharacters = atob(pdfData);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            const blob = new Blob([byteArray], { type: 'application/pdf' });
+            
+            const pdfUrl = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            iframe.src = pdfUrl;
+            document.body.appendChild(iframe);
+            iframe.onload = () => {
+                setTimeout(() => {
+                    iframe.contentWindow?.focus();
+                    iframe.contentWindow?.print();
+                }, 100);
+            };
+
+        } catch (error) {
+            console.error("Error generating receipt PDF:", error);
+            alert("Failed to generate receipt. Please check the console for details.");
+        } finally {
+            setIsPrintingReceiptId(null);
         }
     };
 
@@ -338,7 +370,9 @@ const TransactionsContent: React.FC = () => {
                                         <td className="px-2 text-blue-600">{t.totalPaid !== null ? t.totalPaid.toLocaleString() : '-'}</td>
                                         <td className="px-2 text-red-600">{t.balanceAfter !== null ? t.balanceAfter?.toLocaleString() : '-'}</td>
                                         <td className="px-2 text-center flex justify-center items-center gap-x-2">
-                                            <button onClick={(e) => { e.stopPropagation(); setReceiptToPrint(t); }} className="text-blue-500 hover:text-blue-700 p-1 rounded-full hover:bg-blue-100" title="طباعة سند قبض"><ReceiptIcon /></button>
+                                            <button onClick={(e) => { e.stopPropagation(); handlePrintReceipt(t.id); }} className="text-blue-500 hover:text-blue-700 p-1 rounded-full hover:bg-blue-100 disabled:opacity-50 disabled:cursor-wait" title="طباعة سند قبض" disabled={isPrintingReceiptId === t.id}>
+                                                {isPrintingReceiptId === t.id ? <SpinnerIcon /> : <ReceiptIcon />}
+                                            </button>
                                             {canDelete && (
                                                 <button onClick={(e) => { e.stopPropagation(); handleDelete([t.id]); }} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100" title="حذف"><DeleteIcon /></button>
                                             )}
@@ -370,13 +404,11 @@ const TransactionsContent: React.FC = () => {
                                         </div>
                                     </div>
                                 </div>
-
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 border-t pt-3">
                                     <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">اسم الطالب:</label><div className="flex-1"><SearchableSelect options={studentOptions} value={formData.studentId} onChange={value => handleSelectChange('studentId', value)} disabled={!!editingTransaction} placeholder="بحث أو اختيار طالب..." /></div></div>
                                     <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">الفرع:</label><div className="flex-1"><SearchableSelect options={branchOptions} value={formData.branchId} onChange={value => handleSelectChange('branchId', value)} placeholder="اختر الفرع" /></div></div>
                                     <div className="flex items-center gap-x-2"><label className="font-semibold text-gray-600">المحصل:</label><div className="flex-1"><SearchableSelect options={collectorOptions} value={formData.collectorId} onChange={value => handleSelectChange('collectorId', value)} placeholder="اختر المحصل" /></div></div>
                                 </div>
-
                                 <div className="border-t pt-3">
                                     <h3 className="font-semibold mb-2">الحركة المالية:</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6">
@@ -385,7 +417,6 @@ const TransactionsContent: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-
                             <div className="grid grid-cols-3 gap-4 mt-4">
                                 <div className="p-2 border rounded-md text-center bg-gray-50">
                                     <span className="text-sm text-gray-500 block">القسط الشهري</span>
@@ -400,7 +431,6 @@ const TransactionsContent: React.FC = () => {
                                     <span className="font-bold text-lg text-red-600">{selectedStudentBalance?.toLocaleString() || '---'}</span>
                                 </div>
                             </div>
-
                             {formError && <p className="text-red-500 text-xs text-center bg-red-100 p-2 mt-3 mx-auto max-w-lg rounded-md">{formError}</p>}
                             <div className="flex justify-end pt-3 mt-3 border-t border-gray-200">
                                 <button type="button" onClick={() => setIsFormOpen(false)} className="px-6 py-2 text-sm border border-gray-400 text-gray-700 bg-white rounded-md hover:bg-gray-100">إلغاء</button>
@@ -409,16 +439,6 @@ const TransactionsContent: React.FC = () => {
                         </form>
                     </div>
                 </div>
-            )}
-            
-            {receiptToPrint && (
-                <PaymentReceiptModal 
-                    transaction={receiptToPrint}
-                    student={students.find(s => s.id === receiptToPrint.studentId)}
-                    collector={collectors.find(c => c.id === receiptToPrint.collectorId)}
-                    instituteLogoUrl={instituteLogoUrl}
-                    onClose={() => setReceiptToPrint(null)}
-                />
             )}
         </div>
     );

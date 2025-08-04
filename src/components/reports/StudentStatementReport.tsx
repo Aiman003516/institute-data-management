@@ -52,8 +52,6 @@ const ExportIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 
 const ExcelIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
 const PdfIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>;
 
-// REMOVED: Unused ProfilePicturePlaceholder declaration
-
 const StudentStatementReport: React.FC = () => {
     const { userProfile } = useAuth();
     const [allStudents, setAllStudents] = useState<Student[]>([]);
@@ -70,9 +68,8 @@ const StudentStatementReport: React.FC = () => {
     const [isExportingPdf, setIsExportingPdf] = useState(false);
     const [isPrinting, setIsPrinting] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
-    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null); // <-- NEW STATE FOR LOGO
+    const [instituteLogoUrl, setInstituteLogoUrl] = useState<string | null>(null);
 
-    // NEW: Effect to fetch the system-wide logo
     useEffect(() => {
         const fetchLogo = async () => {
             const settingsRef = doc(db, 'settings', 'system');
@@ -265,6 +262,7 @@ const StudentStatementReport: React.FC = () => {
 
     const handleExportToPdf = async () => {
         setIsExportingPdf(true);
+        setIsExportMenuOpen(false);
         const blob = await getPdfBlob();
         if (blob) {
             const link = document.createElement('a');
@@ -273,8 +271,8 @@ const StudentStatementReport: React.FC = () => {
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
         }
-        setIsExportMenuOpen(false);
         setIsExportingPdf(false);
     };
 
@@ -291,7 +289,7 @@ const StudentStatementReport: React.FC = () => {
                 setTimeout(() => {
                     iframe.contentWindow?.focus();
                     iframe.contentWindow?.print();
-                }, 1);
+                }, 100);
             };
         }
         setIsPrinting(false);
@@ -316,9 +314,9 @@ const StudentStatementReport: React.FC = () => {
         const tableRows = reportData.map(entry => [
             entry.date,
             entry.description,
-            entry.debit > 0 ? entry.debit : '-',
-            entry.credit > 0 ? entry.credit : '-',
-            entry.balance,
+            entry.debit > 0 ? entry.debit.toLocaleString() : '-',
+            entry.credit > 0 ? entry.credit.toLocaleString() : '-',
+            entry.balance.toLocaleString(),
         ]);
     
         const footerData = [
@@ -389,13 +387,13 @@ const StudentStatementReport: React.FC = () => {
                                         <div className="absolute top-full left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-10">
                                             <button onClick={handleExportToExcel} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"><ExcelIcon />تصدير Excel</button>
                                             <button onClick={handleExportToPdf} disabled={isExportingPdf} className="flex items-center gap-2 w-full text-right px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50">
-                                                {isExportingPdf ? 'جاري...' : <><PdfIcon />تصدير PDF</>}
+                                                {isExportingPdf ? 'جاري التصدير...' : <><PdfIcon />تصدير PDF</>}
                                             </button>
                                         </div>
                                     )}
                                 </div>
                                 <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1 bg-gray-600 text-white font-semibold py-1 px-2 rounded-lg hover:bg-gray-700 text-xs disabled:opacity-50">
-                                    {isPrinting ? 'جاري...' : <><PrintIcon />طباعة</>}
+                                    {isPrinting ? 'جاري الطباعة...' : <><PrintIcon />طباعة</>}
                                 </button>
                                 <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-800 text-xl px-1">&times;</button>
                             </div>
@@ -403,16 +401,15 @@ const StudentStatementReport: React.FC = () => {
 
                         <div className="printable-area p-6 overflow-y-auto flex-1">
                              <div className="text-center mb-3">
-                                {/* UPDATED: Logic to display the institute logo */}
-                                <div className="mx-auto h-12 w-12 mb-1">
+                                <div className="mx-auto h-16 w-16 mb-2">
                                     <img 
                                         src={instituteLogoUrl || "/شعار الاكاديمية-03.jpg"}
                                         alt="Institute Logo" 
                                         className="w-full h-full object-contain"
                                     />
                                 </div>
-                                <h1 className="text-base font-bold text-delft-blue">كشف حساب طالب</h1>
-                                <h2 className="text-sm font-semibold text-theme-dark-primary mt-1">{studentInfo.fullName}</h2>
+                                <h1 className="text-xl font-bold text-delft-blue">كشف حساب طالب</h1>
+                                <h2 className="text-lg font-semibold text-theme-dark-primary mt-1">{studentInfo.fullName}</h2>
                             </div>
                             <div className="grid grid-cols-6 gap-x-4 gap-y-1 text-sm text-right border border-gray-300 p-3 rounded-lg mb-4">
                                 <p className="col-span-1 font-semibold text-gray-600">كود الطالب:</p>
@@ -484,8 +481,23 @@ const StudentStatementReport: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                            <p className="text-center text-xs text-gray-400 mt-4">
-                                {new Date().toLocaleString('ar-EG')}
+                            
+                            {/* Signature Area */}
+                            {/* <div className="mt-16 signature-area">
+                                <div className="flex justify-around items-end text-sm">
+                                    <div className="text-center">
+                                        <p className="font-semibold">توقيع المحاسب</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-semibold">ختم المعهد</p>
+                                        <div className="mt-8 border-b-2 border-dotted border-gray-400 w-48"></div>
+                                    </div>
+                                </div>
+                            </div> */}
+
+                            <p className="text-center text-xs text-gray-400 mt-8">
+                                تم التوليد بتاريخ: {new Date().toLocaleString('ar-EG')}
                             </p>
                         </div>
                     </div>
