@@ -206,6 +206,40 @@ const getBaseCss = () => `
     </style>
 `;
 
+// --- HELPER to fetch and embed the institute logo ---
+const getLogoAsDataUri = async (): Promise<string | null> => {
+  try {
+    const settingsDoc = await db.collection('settings').doc('system').get();
+    if (!settingsDoc.exists) {
+      logger.warn("Settings document not found, no logo will be used.");
+      return null;
+    }
+
+    const logoUrl = settingsDoc.data()!.instituteLogoUrl;
+    if (!logoUrl) {
+      logger.warn("instituteLogoUrl not set in settings, no logo will be used.");
+      return null;
+    }
+
+    const response = await fetch(logoUrl);
+    if (!response.ok) {
+      logger.error("Failed to fetch logo image from URL:", response.statusText);
+      return null;
+    }
+
+    const imageBuffer = await response.arrayBuffer();
+    const base64 = Buffer.from(imageBuffer).toString('base64');
+    const mimeType = response.headers.get('content-type') || 'image/jpeg';
+
+    return `data:${mimeType};base64,${base64}`;
+
+  } catch (error) {
+    logger.error("Error converting logo to Data URI:", error);
+    return null;
+  }
+};
+
+
 // --- HELPER for FullStudentReport ---
 const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
     const tableRows = reportData.map((entry, index) => `
@@ -501,14 +535,19 @@ const generateHtmlForReceipt = (transaction: any, student: any, collectorName: s
 
 
 // --- COMMON PDF Generation Logic ---
+// --- COMMON PDF Generation Logic (REVISED FOR COMPATIBILITY) ---
 const generatePdfFromHtml = async (htmlContent: string, options: { landscape?: boolean; width?: string; height?: string; format?: any; } = {}) => {
     let browser = null;
     try {
         browser = await puppeteer.launch({
-            args: chromium.args,
+            // Add these arguments for serverless environment compatibility
+            args: [
+                ...chromium.args,
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+            ],
             executablePath: await chromium.executablePath(),
             headless: true,
-            
         });
 
         const page = await browser.newPage();
@@ -524,12 +563,17 @@ const generatePdfFromHtml = async (htmlContent: string, options: { landscape?: b
         });
 
         return Buffer.from(pdfBuffer).toString('base64');
-    } catch (error) {
-        logger.error("Error generating PDF:", error);
-        throw new HttpsError("internal", "An unexpected error occurred while creating the PDF.");
-    } finally {
-        if (browser) await browser.close();
-    }
+            } catch (error: any) { // Use 'any' to access all error properties
+                // This will log the detailed, original error from Puppeteer to your Firebase logs
+                logger.error("DETAILED PDF GENERATION FAILED:", {
+                    message: error.message,
+                    stack: error.stack,
+                    name: error.name,
+                });
+
+                // This will send a more informative error back to your browser's console
+                throw new HttpsError("internal", `PDF Generation Failed: ${error.message}`);
+            }
 };
 
 // --- Full Student Report PDF Function ---
@@ -661,6 +705,7 @@ export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
 
 
 // --- Student Card PDF Function ---
+// --- Student Card PDF Function (REVISED with Data URI) ---
 export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
     const { studentId } = request.data;
@@ -676,7 +721,7 @@ export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
 
         const transactionsSnapshot = await db.collection('transactions').where('studentId', '==', studentId).get();
         const totalCredit = transactionsSnapshot.docs.reduce((sum, doc) => sum + (doc.data().credit || 0), 0);
-        
+
         const studentMonthlyInstallment = student.monthlyInstallment || batchDoc?.data()?.monthlyInstallment || 0;
         const effectiveMonthlyInstallment = (studentMonthlyInstallment > 0 ? studentMonthlyInstallment : 1);
         const effectiveCourseCost = (student.courseCost > 0 ? student.courseCost : 1);
@@ -694,15 +739,17 @@ export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
             paidPercentage: ((totalCredit / effectiveCourseCost) * 100).toFixed(2),
             overduePercentage: ((student.remainingBalance / effectiveCourseCost) * 100).toFixed(2),
         };
-        
+
         const callerDoc = await db.collection('collectors').doc(request.auth.uid).get();
-        const settingsDoc = await db.collection('settings').doc('system').get();
-        const instituteLogoUrl = settingsDoc.exists ? settingsDoc.data()!.instituteLogoUrl : null;
         const callerName = callerDoc.exists ? callerDoc.data()!.collectorName : "غير معروف";
 
-        const html = generateHtmlForStudentCard(reportStudentData, callerName, instituteLogoUrl);
-        const pdf = await generatePdfFromHtml(html, { format: 'A7', landscape: true }); 
+        // Use the new helper function to get the logo
+        const embeddedLogo = await getLogoAsDataUri();
+
+        const html = generateHtmlForStudentCard(reportStudentData, callerName, embeddedLogo);
+        const pdf = await generatePdfFromHtml(html, { width: '105mm', height: '74mm' }); 
         return { pdf };
+
     } catch (error) {
         logger.error("Error in generateStudentCardPdf:", error);
         throw new HttpsError("internal", "An unexpected error occurred while creating the student card PDF.");
