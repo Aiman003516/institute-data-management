@@ -43,6 +43,9 @@ interface StudentForList {
     createdBy?: string;
 }
 
+// Define the daily report generation limit for heavy reports
+const HEAVY_REPORT_DAILY_LIMIT = 100;
+
 // --- Secure Cloud Function for Initial Admin Signup ---
 export const createAdminUserWithInvite = onCall(async (request) => {
     const { email, password, nameAr, invitationCode } = request.data;
@@ -240,6 +243,43 @@ const getLogoAsDataUri = async (): Promise<string | null> => {
 };
 
 
+
+// --- HELPER for Quota Management ---
+const checkAndIncrementQuota = async (userId: string, limit: number) => {
+  // Get today's date in YYYY-MM-DD format for the document ID
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Define the path to the user's daily usage document
+  const usageDocRef = db.collection('usage').doc(userId).collection('dailyCounts').doc(today);
+
+  try {
+    await db.runTransaction(async (transaction) => {
+      const usageDoc = await transaction.get(usageDocRef);
+
+      if (!usageDoc.exists) {
+        // If it's the first report of the day, create the document
+        transaction.set(usageDocRef, { reportCount: 1 });
+        return; // Quota check passes
+      }
+
+      const currentCount = usageDoc.data()?.reportCount || 0;
+      if (currentCount >= limit) {
+        // If the user has reached their limit, throw an error
+        throw new HttpsError(
+          'resource-exhausted', 
+          `You have reached your daily limit of ${limit} reports.`
+        );
+      }
+
+      // If the limit is not reached, increment the count
+      transaction.update(usageDocRef, { reportCount: admin.firestore.FieldValue.increment(1) });
+    });
+  } catch (error) {
+    // Re-throw the error so the calling function stops execution
+    throw error;
+  }
+};
+
 // --- HELPER for FullStudentReport ---
 const generateHtmlForPdf = (studentInfo: any, reportData: any[]) => {
     const tableRows = reportData.map((entry, index) => `
@@ -365,47 +405,38 @@ const generateHtmlForStudentList = (title: string, students: any[]) => {
 
 
 // --- HELPER for StudentCard Report ---
-// --- HELPER for StudentCard Report (REVISED) ---
+// --- HELPER for StudentCard Report (REVISED with Table Layout) ---
+// --- HELPER for StudentCard Report (REVISED with local Amiri Font) ---
 const generateHtmlForStudentCard = (studentData: any, userName: string, instituteLogoUrl: string | null) => {
     const cardCss = `
         <style>
-            body { background-color: #fff; font-size: 9px; }
-            .card-container {
-                border: 1px solid #e0e0e0;
-                border-radius: 12px;
-                padding: 12px;
-                width: 340px;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            /* 1. Define the 'Amiri' font using the local, embedded file */
+            @font-face {
+                font-family: 'Amiri';
+                src: url(data:font/truetype;charset=utf-8;base64,${AmiriFont}) format('truetype');
+                font-weight: normal;
+                font-style: normal;
             }
-            .card-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                border-bottom: 1px solid #f0f0f0;
-                padding-bottom: 8px;
-                margin-bottom: 8px;
+
+            body {
+                background-color: #fff;
+                /* 2. Apply the 'Amiri' font and force correct rendering */
+                font-family: 'Amiri', sans-serif;
+                direction: rtl;
+                unicode-bidi: embed;
             }
-            .card-header h1 { font-size: 14px; font-weight: bold; margin: 0; color: #002347; }
-            .logo-img { height: 40px; width: 40px; object-fit: contain; }
-            .card-grid {
-                display: grid;
-                grid-template-columns: auto 1fr;
-                gap: 4px 8px;
-                font-size: 9px;
-            }
-            .grid-item-label { font-weight: 600; color: #555; text-align: right; }
-            .grid-item-value { text-align: right; font-family: monospace, sans-serif; }
-            .footer {
-                display: flex;
-                justify-content: space-between;
-                margin-top: 12px;
-                font-size: 7px;
-                color: #888;
-                border-top: 1px solid #f0f0f0;
-                padding-top: 6px;
-            }
-            .color-green { color: #16a34a; font-weight: 600; }
-            .color-red { color: #DC3545; font-weight: 600; }
+            .print-container { display: flex; justify-content: center; align-items: flex-start; width: 100%; height: 100vh; padding-top: 2cm; }
+            .card-container { border: 1px solid #e0e0e0; border-radius: 12px; padding: 20px; width: 160mm; box-shadow: 0 4px 12px rgba(0,0,0,0.1); font-size: 12px; }
+            .card-header { display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #f0f0f0; padding-bottom: 12px; margin-bottom: 12px; position: relative; }
+            .card-header h1 { font-size: 22px; font-weight: 700; margin: 0; color: #002347; }
+            .logo-img { height: 50px; width: 50px; object-fit: contain; position: absolute; left: 0; top: 0; }
+            .info-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+            .info-table td { padding: 8px; border-bottom: 1px solid #f0f0f0; }
+            .info-table .label { font-weight: 700; color: #333; width: 15%; }
+            .info-table .value { text-align: right; width: 35%; }
+            .footer { display: flex; justify-content: space-between; margin-top: 16px; font-size: 9px; color: #888; border-top: 1px solid #f0f0f0; padding-top: 8px; }
+            .color-green { color: #16a34a; font-weight: 700; }
+            .color-red { color: #DC3545; font-weight: 700; }
         </style>
     `;
 
@@ -417,53 +448,58 @@ const generateHtmlForStudentCard = (studentData: any, userName: string, institut
             <title>Student Card</title>
             ${getBaseCss()}
             ${cardCss}
-            <style> @page { size: 105mm 74mm landscape; margin: 0.5cm; } </style>
+            <style> @page { size: A4 portrait; margin: 0; } </style>
         </head>
         <body>
-            <div class="card-container">
-                <div class="card-header">
-                    <h1>بطاقة طالب</h1>
-                    ${instituteLogoUrl ? `<img src="${instituteLogoUrl}" alt="Logo" class="logo-img" />` : ''}
-                </div>
-                <div class="card-grid">
-                    <div class="grid-item-label">اسم الطالب:</div>
-                    <div class="grid-item-value">${studentData.fullName || 'N/A'}</div>
-
-                    <div class="grid-item-label">كود الطالب:</div>
-                    <div class="grid-item-value">${studentData.id?.substring(0, 8).toUpperCase() || 'N/A'}</div>
-
-                    <div class="grid-item-label">رقم الهاتف:</div>
-                    <div class="grid-item-value">${studentData.phone || '-'}</div>
-
-                    <div class="grid-item-label">الفرع:</div>
-                    <div class="grid-item-value">${studentData.branchName || 'N/A'}</div>
-
-                    <div class="grid-item-label">اسم الكورس:</div>
-                    <div class="grid-item-value">${studentData.courseName || 'N/A'}</div>
-
-                    <div class="grid-item-label">تكلفة الكورس:</div>
-                    <div class="grid-item-value">${(studentData.courseCost || 0).toLocaleString()}</div>
-
-                    <div class="grid-item-label">نسبة السداد:</div>
-                    <div class="grid-item-value color-green">${(studentData.paidPercentage || '0.00') + '%'}</div>
-
-                    <div class="grid-item-label">حالة الطالب:</div>
-                    <div class="grid-item-value ${studentData.status === 'Active' ? 'color-green' : 'color-red'}">${studentData.status === 'Active' ? 'مستمر' : 'متوقف'}</div>
-                </div>
-                <div class="footer">
-                    <span>طبع بواسطة: ${userName || 'غير معروف'}</span>
-                    <span>${new Date().toLocaleDateString('ar-EG')}</span>
-                </div>
-                    <div style="margin-top: 20px; padding-top: 10px; border-top: 1px solid #f0f0f0; display: flex; justify-content: space-around; font-size: 8px; font-weight: bold; page-break-inside: avoid;">
-                    <div style="text-align: center;">
-                        <p style="margin-bottom: 2px;">توقيع المسؤول</p>
-                        <div style="margin-top: 15px; border-bottom: 1px dotted #555; width: 90px;"></div>
+             <div class="print-container">
+                <div class="card-container">
+                    <div class="card-header">
+                        ${instituteLogoUrl ? `<img src="${instituteLogoUrl}" alt="Logo" class="logo-img" />` : ''}
+                        <h1>بطاقة طالب</h1>
                     </div>
-                    <div style="text-align: center;">
-                        <p style="margin-bottom: 2px;">توقيع الطالب</p>
-                        <div style="margin-top: 15px; border-bottom: 1px dotted #555; width: 90px;"></div>
+                    <table class="info-table">
+                        <tbody>
+                            <tr>
+                                <td class="label">اسم الطالب:</td>
+                                <td class="value">${studentData.fullName || 'N/A'}</td>
+                                <td class="label">كود الطالب:</td>
+                                <td class="value">${studentData.id?.substring(0, 8).toUpperCase() || 'N/A'}</td>
+                            </tr>
+                            <tr>
+                                <td class="label">الفرع:</td>
+                                <td class="value">${studentData.branchName || 'N/A'}</td>
+                                <td class="label">رقم الهاتف:</td>
+                                <td class="value">${studentData.phone || '-'}</td>
+                            </tr>
+                            <tr>
+                                <td class="label">اسم الكورس:</td>
+                                <td class="value">${studentData.courseName || 'N/A'}</td>
+                                <td class="label">تكلفة الكورس:</td>
+                                <td class="value">${(studentData.courseCost || 0).toLocaleString()}</td>
+                            </tr>
+                            <tr>
+                                <td class="label">حالة الطالب:</td>
+                                <td class="value ${studentData.status === 'Active' ? 'color-green' : 'color-red'}">${studentData.status === 'Active' ? 'مستمر' : 'متوقف'}</td>
+                                <td class="label">نسبة السداد:</td>
+                                <td class="value color-green">${(studentData.paidPercentage || '0.00') + '%'}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="footer">
+                        <span>طبع بواسطة: ${userName || 'غير معروف'}</span>
+                        <span>${new Date().toLocaleDateString('ar-EG')}</span>
                     </div>
-                    </div>                
+                    <div style="margin-top: 30px; padding-top: 15px; border-top: 1px solid #f0f0f0; display: flex; justify-content: space-around; font-size: 12px; font-weight: bold; page-break-inside: avoid;">
+                      <div style="text-align: center;">
+                        <p>توقيع المسؤول</p>
+                        <div style="margin-top: 40px; border-bottom: 1px dotted #555; width: 200px;"></div>
+                      </div>
+                      <div style="text-align: center;">
+                        <p>توقيع الطالب</p>
+                        <div style="margin-top: 40px; border-bottom: 1px dotted #555; width: 200px;"></div>
+                      </div>
+                    </div>
+                </div>
             </div>
         </body>
         </html>
@@ -471,30 +507,31 @@ const generateHtmlForStudentCard = (studentData: any, userName: string, institut
 };
 
 // --- HELPER for Receipt PDF ---
-// --- HELPER for Receipt PDF (REVISED) ---
 const generateHtmlForReceipt = (transaction: any, student: any, collectorName: string) => {
     const receiptCss = `
         <style>
-            body { font-size: 10px; background-color: #fff; }
-            .print-container {
-                display: flex;
-                justify-content: center;
-                align-items: flex-start;
-                width: 100%;
-                padding-top: 2cm;
+            @font-face {
+                font-family: 'Amiri';
+                src: url(data:font/truetype;charset=utf-8;base64,${AmiriFont}) format('truetype');
+                font-weight: normal;
+                font-style: normal;
             }
-            .receipt-container {
-                border: 2px solid #333;
-                border-radius: 8px;
-                padding: 12px;
-                width: 90mm; /* Fixed width */
+            body {
+                font-family: 'Amiri', sans-serif;
+                direction: rtl;
+                unicode-bidi: embed;
+                font-size: 12px;
+                background-color: #fff;
             }
-            .receipt-header { text-align: center; border-bottom: 1px dashed #666; padding-bottom: 8px; margin-bottom: 8px; }
-            .receipt-header h1 { font-size: 14px; font-weight: bold; margin: 0; }
-            .receipt-body { font-size: 11px; }
-            .receipt-item { display: flex; justify-content: space-between; padding: 4px 0; }
-            .receipt-footer { text-align: center; margin-top: 16px; padding-top: 8px; border-top: 1px dashed #666; }
-            .receipt-footer p { margin: 0; font-size: 9px; }
+            .print-container { display: flex; justify-content: center; align-items: flex-start; width: 100%; padding-top: 2cm; }
+            .receipt-container { border: 2px solid #333; border-radius: 8px; padding: 20px; width: 150mm; }
+            .receipt-header { text-align: center; border-bottom: 1px dashed #666; padding-bottom: 10px; margin-bottom: 15px; }
+            .receipt-header h1 { font-size: 22px; font-weight: 700; margin: 0; }
+            .receipt-body { font-size: 14px; }
+            .receipt-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+            .receipt-item strong { color: #333; }
+            .receipt-footer { text-align: center; margin-top: 25px; padding-top: 15px; border-top: 1px dashed #666; }
+            .receipt-footer p { margin: 4px 0; font-size: 12px; }
         </style>
     `;
     return `
@@ -516,15 +553,15 @@ const generateHtmlForReceipt = (transaction: any, student: any, collectorName: s
                         <div class="receipt-item"><strong>التاريخ:</strong><span>${transaction.transactionDate}</span></div>
                         <div class="receipt-item"><strong>استلمنا من السيد/ة:</strong><span>${student.fullName}</span></div>
                         <div class="receipt-item"><strong>مبلغ وقدره:</strong><span>${transaction.credit.toLocaleString()} ريال</span></div>
-                        <div class="receipt-item"><strong>وذلك عن:</strong><span>${transaction.description || 'دفعة من الرسوم الدراسية'}</span></div>
+                        <div class="receipt-item"><strong>البيان:</strong><span>${transaction.description || 'دفعة من الرسوم الدراسية'}</span></div>
                         <div class="receipt-item"><strong>طريقة السداد:</strong><span>${transaction.collectionMethod}</span></div>
                         <div class="receipt-item"><strong>الرصيد المتبقي:</strong><span>${(transaction.newRemainingBalance ?? student.remainingBalance).toLocaleString()} ريال</span></div>
                     </div>
                     <div class="receipt-footer">
                        <p><strong>المستلم:</strong> ${collectorName}</p>
-                       <p style="font-size: 8px;">التوقيع</p>
-                       <div style="margin-top: 24px; border-bottom: 1px dotted #333; width: 70%; margin-left: auto; margin-right: auto;"></div>
-                       <p style="margin-top: 8px;"></p>
+                       <div style="margin-top: 30px; border-bottom: 1px dotted #333; width: 60%; margin-left: auto; margin-right: auto;"></div>
+                       <p style="font-size: 10px;">التوقيع</p>
+                       <p style="margin-top: 10px;"></p>
                     </div>
                 </div>
             </div>
@@ -532,7 +569,6 @@ const generateHtmlForReceipt = (transaction: any, student: any, collectorName: s
         </html>
     `;
 };
-
 
 // --- COMMON PDF Generation Logic ---
 // --- COMMON PDF Generation Logic (REVISED FOR COMPATIBILITY) ---
@@ -662,16 +698,26 @@ export const generateStudentReportPdf = onCall({ timeoutSeconds: 300, memory: "1
 
 
 // --- Generic Student List PDF Function (Refactored) ---
-export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "You must be logged in.");
+// --- Generic Student List PDF Function (REVISED with Detailed Logging) ---
+// --- Generic Student List PDF Function (REVISED with Memory Increase & Quota) ---
+export const generateStudentListPdf = onCall(
+  { 
+    timeoutSeconds: 300, 
+    memory: "2GiB" // Increased memory to handle large data sets
+  }, 
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError("unauthenticated", "You must be logged in.");
 
     const { title, filters } = request.data;
     if (!title || !filters) throw new HttpsError("invalid-argument", "Missing title or filters.");
 
     try {
+        // 1. Enforce the daily quota before doing any work
+        await checkAndIncrementQuota(request.auth.uid, HEAVY_REPORT_DAILY_LIMIT);
+
+        // 2. Proceed with existing logic if quota check passes
         let studentsQuery: admin.firestore.Query = db.collection('students');
 
-        // Apply filters based on type
         if (filters.type === 'branch' && filters.branchId) {
             studentsQuery = studentsQuery.where('branchId', '==', filters.branchId);
         } else if (filters.type === 'collector' && filters.collectorId) {
@@ -685,7 +731,6 @@ export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
         const studentsSnapshot = await studentsQuery.orderBy('fullName').get();
         const studentsData = studentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StudentForList));
 
-        // Enrich with branch names
         const branchesSnapshot = await db.collection('branches').get();
         const branchMap = new Map(branchesSnapshot.docs.map(doc => [doc.id, doc.data().branchName]));
 
@@ -697,9 +742,18 @@ export const generateStudentListPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
         const html = generateHtmlForStudentList(title, enrichedStudents);
         const pdf = await generatePdfFromHtml(html, { format: 'A4' });
         return { pdf };
-    } catch (error) {
-        logger.error("Error in generateStudentListPdf:", error);
-        throw new HttpsError("internal", "An unexpected error occurred while creating the student list PDF.");
+
+    } catch (error: any) { 
+        // If the quota was exceeded, its specific error will be caught here and sent to the client
+        if (error instanceof HttpsError) {
+          throw error;
+        }
+        logger.error("DETAILED STUDENT LIST PDF FAILED:", {
+            message: error.message,
+            stack: error.stack,
+            name: error.name,
+        });
+        throw new HttpsError("internal", `Student List PDF Failed: ${error.message}`);
     }
 });
 
@@ -747,7 +801,7 @@ export const generateStudentCardPdf = onCall({ timeoutSeconds: 300, memory: "1Gi
         const embeddedLogo = await getLogoAsDataUri();
 
         const html = generateHtmlForStudentCard(reportStudentData, callerName, embeddedLogo);
-        const pdf = await generatePdfFromHtml(html, { width: '105mm', height: '74mm' }); 
+        const pdf = await generatePdfFromHtml(html, { format: 'A4' }); 
         return { pdf };
 
     } catch (error) {
